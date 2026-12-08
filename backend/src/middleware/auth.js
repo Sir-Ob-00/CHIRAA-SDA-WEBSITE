@@ -1,0 +1,54 @@
+import { pool } from '../config/db.js'
+import { ApiError, asyncHandler } from './errors.js'
+import { env } from '../config/env.js'
+
+export const authOptional = asyncHandler(async (req, res, next) => {
+  const token = req.cookies?.[env.sessionCookieName]
+  if (!token) return next()
+  const result = await pool.query(`
+    SELECT s.id, s.officer_id, s.expires_at, s.assignment_id,
+           o.name, o.email, o.status AS officer_status
+    FROM sessions s
+    JOIN officers o ON o.id = s.officer_id
+    WHERE s.token = $1 AND s.expires_at > NOW()
+  `, [token])
+  if (result.rowCount) {
+    req.auth = {
+      sessionId: result.rows[0].id,
+      officerId: result.rows[0].officer_id,
+      assignmentId: req.get('X-Assignment-Id') || result.rows[0].assignment_id,
+      officer: result.rows[0],
+    }
+  }
+  next()
+})
+
+export function requireAuth(req, res, next) {
+  if (!req.auth) throw new ApiError(401, 'UNAUTHENTICATED', 'Missing or expired authenticated session.')
+  next()
+}
+
+export const loadAssignment = asyncHandler(async (req, res, next) => {
+  if (!req.auth) return next()
+  const assignmentId = req.get('X-Assignment-Id') || req.auth.assignmentId
+  if (!assignmentId) return next()
+  const result = await pool.query(
+    "SELECT * FROM role_assignments WHERE officer_id=$1 AND status='Active' AND id=$2",
+    [req.auth.officerId, assignmentId],
+  )
+  if (!result.rowCount) return next()
+  req.assignment = result.rows[0]
+  req.auth.assignmentId = result.rows[0].id
+  next()
+})
+
+export function requireRole(...roles) {
+  return (req, res, next) => {
+    requireAuth(req, res, () => {
+      if (!req.assignment || !roles.includes(req.assignment.role)) {
+        throw new ApiError(403, 'FORBIDDEN', 'The active assignment is not authorized for this action.')
+      }
+      next()
+    })
+  }
+}

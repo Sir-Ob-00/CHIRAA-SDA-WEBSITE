@@ -1,0 +1,95 @@
+import express from 'express'
+import bcrypt from 'bcryptjs'
+import { z } from 'zod'
+import { pool, withTransaction } from '../config/db.js'
+import { authOptional, loadAssignment, requireAuth, requireRole } from '../middleware/auth.js'
+import { ApiError, asyncHandler } from '../middleware/errors.js'
+import { pagination, listMeta } from '../utils/pagination.js'
+import { setRevision, requireIfMatch } from '../utils/etag.js'
+
+export const adminRouter=express.Router()
+adminRouter.use(authOptional,requireAuth,loadAssignment)
+
+adminRouter.get('/officers',requireRole('system-admin'),asyncHandler(async(req,res)=>{
+  const {page,pageSize,offset}=pagination(req);const params=[];const filters=[]
+  if(req.query.status){params.push(req.query.status);filters.push(`status=$${params.length}`)}
+  if(req.query.search){params.push(`%${req.query.search}%`);filters.push(`(name ILIKE $${params.length} OR email ILIKE $${params.length})`)}
+  if(req.query.churchId){params.push(req.query.churchId);filters.push(`congregation_id=$${params.length}`)}
+  const where=filters.length?`WHERE ${filters.join(' AND ')}`:''
+  const count=await pool.query(`SELECT count(*) FROM officers ${where}`,params)
+  const result=await pool.query(`SELECT * FROM officers ${where} ORDER BY name LIMIT $${params.length+1} OFFSET $${params.length+2}`,[...params,pageSize,offset])
+  res.json({data:result.rows.map(row=>({...row,password_hash:undefined})),meta:listMeta(req,Number(count.rows[0].count))})
+}))
+
+adminRouter.get('/officers/:officerId',requireRole('system-admin'),asyncHandler(async(req,res)=>{
+  const officer=await pool.query('SELECT id,name,email,status,notes,revision,congregation_id,created_at FROM officers WHERE id=$1',[req.params.officerId])
+  if(!officer.rowCount) throw new ApiError(404,'NOT_FOUND','Officer not found.')
+  const assignments=await pool.query('SELECT * FROM role_assignments WHERE officer_id=$1 ORDER BY assigned_at',[req.params.officerId])
+  const content=await pool.query("SELECT * FROM content_assignments WHERE officer_id=$1 AND status='Active'",[req.params.officerId])
+  setRevision(res,officer.rows[0].revision)
+  res.json({data:{...officer.rows[0],assignments:assignments.rows,contentAssignments:content.rows}})
+}))
+
+adminRouter.post('/officers',requireRole('system-admin'),asyncHandler(async(req,res)=>{
+  const body=z.object({name:z.string().min(1),email:z.string().email(),congregationId:z.string().optional(),status:z.enum(['Active','Suspended']).default('Active'),notes:z.string().optional(),password:z.string().min(8).optional()}).parse(req.body)
+  const password=await bcrypt.hash(body.password||'Demo1234!',12)
+  const result=await pool.query(`INSERT INTO officers (name,email,password_hash,congregation_id,status,notes) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id,name,email,status,notes,revision,congregation_id`,[body.name,body.email,password,body.congregationId||null,body.status,body.notes||null])
+  res.status(201).set('Location',`/api/v1/officers/${result.rows[0].id}`).json({data:result.rows[0]})
+}))
+
+adminRouter.patch('/officers/:officerId',requireRole('system-admin'),asyncHandler(async(req,res)=>{
+  const body=z.object({name:z.string().min(1).optional(),congregationId:z.string().optional(),status:z.enum(['Active','Suspended']).optional(),notes:z.string().optional()}).parse(req.body)
+  const current=await pool.query('SELECT * FROM officers WHERE id=$1',[req.params.officerId])
+  if(!current.rowCount) throw new ApiError(404,'NOT_FOUND','Officer not found.')
+  requireIfMatch(req,current.rows[0].revision)
+  const row=current.rows[0]
+  const result=await pool.query(`UPDATE officers SET name=$1,congregation_id=$2,status=$3,notes=$4,revision=revision+1 WHERE id=$5 RETURNING id,name,email,status,notes,revision,congregation_id`,[body.name||row.name,body.congregationId||row.congregation_id,body.status||row.status,body.notes||row.notes,req.params.officerId])
+  setRevision(res,result.rows[0].revision)
+  res.json({data:result.rows[0]})
+}))
+
+adminRouter.get('/role-assignments',requireRole('system-admin'),asyncHandler(async(req,res)=>{
+  const params=[];const filters=[]
+  for(const [key,column] of [['officerId','officer_id'],['role','role'],['districtId','district_id'],['churchId','church_id'],['departmentId','department_id'],['status','status']]){if(req.query[key]){params.push(req.query[key]);filters.push(`${column}=$${params.length}`)}}
+  const where=filters.length?`WHERE ${filters.join(' AND ')}`:''
+  const result=await pool.query(`SELECT * FROM role_assignments ${where} ORDER BY assigned_at DESC`,params)
+  res.json({data:result.rows})
+}))
+
+adminRouter.post('/role-assignments',requireRole('system-admin'),asyncHandler(async(req,res)=>{
+  const body=z.object({officerId:z.string(),role:z.enum(['system-admin','district-pastor','district-clerk','local-church-clerk','district-treasury','local-treasurer','district-department-leader','local-department-leader']),districtId:z.string().optional(),churchId:z.string().optional(),departmentId:z.string().optional()}).parse(req.body)
+  const local=['local-church-clerk','local-treasurer','local-department-leader'].includes(body.role)
+  const department=['district-department-leader','local-department-leader'].includes(body.role)
+  if(local&&!body.churchId) throw new ApiError(422,'VALIDATION_ERROR','Local role requires churchId.')
+  if(department&&!body.departmentId) throw new ApiError(422,'VALIDATION_ERROR','Department role requires departmentId.')
+  const district=body.districtId||'chiraa'
+  const duplicate=await pool.query(`SELECT id FROM role_assignments WHERE officer_id=$1 AND role=$2 AND district_id=$3 AND coalesce(church_id,'')=coalesce($4,'') AND coalesce(department_id,'')=coalesce($5,'') AND status='Active'`,[body.officerId,body.role,district,body.churchId||null,body.departmentId||null])
+  if(duplicate.rowCount) throw new ApiError(409,'CONFLICT','Duplicate active role assignment.')
+  const result=await pool.query(`INSERT INTO role_assignments (officer_id,role,district_id,church_id,department_id,status) VALUES ($1,$2,$3,$4,$5,'Active') RETURNING *`,[body.officerId,body.role,district,body.churchId||null,body.departmentId||null])
+  res.status(201).set('Location',`/api/v1/role-assignments/${result.rows[0].id}`).json({data:result.rows[0]})
+}))
+
+adminRouter.post('/role-assignments/:assignmentId/revoke',requireRole('system-admin'),asyncHandler(async(req,res)=>{
+  const body=z.object({reason:z.string().min(1)}).parse(req.body)
+  const result=await pool.query(`UPDATE role_assignments SET status='Revoked',revoked_at=NOW(),revoke_reason=$1,revision=revision+1 WHERE id=$2 AND status='Active' RETURNING *`,[body.reason,req.params.assignmentId])
+  if(!result.rowCount) throw new ApiError(404,'NOT_FOUND','Active role assignment not found.')
+  res.json({data:result.rows[0]})
+}))
+
+adminRouter.get('/audit-events',requireRole('system-admin'),asyncHandler(async(req,res)=>{
+  const {page,pageSize,offset}=pagination(req);const params=[];const filters=[]
+  for(const [key,column] of [['entityType','entity_type'],['entityId','entity_id'],['actorId','actor_id']]){if(req.query[key]){params.push(req.query[key]);filters.push(`${column}=$${params.length}`)}}
+  if(req.query.from){params.push(req.query.from);filters.push(`created_at>= $${params.length}`)}
+  if(req.query.to){params.push(req.query.to);filters.push(`created_at<= $${params.length}`)}
+  if(req.query.search){params.push(`%${req.query.search}%`);filters.push(`action ILIKE $${params.length}`)}
+  const where=filters.length?`WHERE ${filters.join(' AND ')}`:''
+  const count=await pool.query(`SELECT count(*) FROM audit_events ${where}`,params)
+  const result=await pool.query(`SELECT * FROM audit_events ${where} ORDER BY created_at DESC LIMIT $${params.length+1} OFFSET $${params.length+2}`,[...params,pageSize,offset])
+  res.json({data:result.rows,meta:listMeta(req,Number(count.rows[0].count))})
+}))
+
+adminRouter.get('/audit-events/:eventId',requireRole('system-admin'),asyncHandler(async(req,res)=>{
+  const result=await pool.query('SELECT * FROM audit_events WHERE id=$1',[req.params.eventId])
+  if(!result.rowCount) throw new ApiError(404,'NOT_FOUND','Audit event not found.')
+  res.json({data:result.rows[0]})
+}))

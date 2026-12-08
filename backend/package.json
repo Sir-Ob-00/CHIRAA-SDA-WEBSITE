@@ -1,0 +1,35 @@
+{
+  "name": "chiraa-sda-backend",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "nodemon src/server.js",
+    "start": "node src/server.js",
+    "migrate": "node src/scripts/migrate.js",
+    "website:complete": "node src/scripts/complete-website.js",
+    "seed": "node src/scripts/seed.js",
+    "media:cleanup": "node src/scripts/cleanup-cloudinary-assets.js",
+    "media:migrate": "node src/scripts/migrate-cloudinary-assets.js",
+    "setup": "npm run migrate && npm run seed",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "bcryptjs": "^3.0.2",
+    "cloudinary": "^2.11.0",
+    "cookie-parser": "^1.4.7",
+    "cors": "^2.8.5",
+    "dotenv": "^16.6.1",
+    "express": "^5.1.0",
+    "file-type": "^22.3.0",
+    "helmet": "^8.1.0",
+    "morgan": "^1.10.1",
+    "multer": "^2.5.0",
+    "pg": "^8.16.3",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.10",
+    "supertest": "^7.1.4"
+  }
+}

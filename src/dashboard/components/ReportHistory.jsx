@@ -1,3 +1,0 @@
-export default function ReportHistory({ report, renderEntry }) {
-  return <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-5"><h2 className="font-bold">Shared report history</h2><ol className="space-y-4">{report.history.map((entry, index) => <li key={index} className="border-l-2 border-indigo-200 pl-4"><p className="text-sm font-semibold">{entry.action}</p><p className="mt-1 text-xs text-slate-500">{entry.actor} · {new Date(entry.at).toLocaleString('en-GB')}</p>{entry.note && <p className="mt-2 whitespace-pre-line text-sm text-slate-600">{entry.note}</p>}{renderEntry?.(entry)}</li>)}</ol></section>
-}
