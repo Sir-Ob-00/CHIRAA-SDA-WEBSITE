@@ -1,19 +1,13 @@
-import { useEffect, useRef, useState } from 'react'
-import { ChevronLeft, ChevronRight, Maximize2, X } from 'lucide-react'
+import GalleryHero from './Gallery/GalleryHero'
+import PhotoViewer from './Gallery/PhotoViewer'
+import PhotoCard from './Gallery/PhotoCard'
+import { useState } from 'react'
 import { useWebsiteContent } from '../../content/useWebsiteContent'
-import { PageHero, EmptyResults, searchStyle } from '../components/PublicPage'
-function PhotoViewer({ rows, start, onClose }) {
-  const [index, setIndex] = useState(start)
-  const ref = useRef(null)
-  const row = rows[index]
-  const move = delta => setIndex(value => (value + delta + rows.length) % rows.length)
-  useEffect(() => { const dialog = ref.current; dialog.showModal(); return () => dialog.close() }, [])
-  return <dialog ref={ref} aria-label="Photograph viewer" onCancel={onClose} onClose={onClose} onKeyDown={event => { if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') { event.preventDefault(); move(event.key === 'ArrowLeft' ? -1 : 1) } }} className="m-auto max-h-[95dvh] w-[calc(100%-1rem)] max-w-5xl overflow-y-auto rounded-2xl bg-slate-950 p-0 text-white backdrop:bg-black/80"><div className="flex items-center justify-between px-5 py-3"><p className="text-sm text-slate-300">{index + 1} / {rows.length}</p><button onClick={onClose} autoFocus className="rounded-lg p-2 hover:bg-white/10" aria-label="Close photograph"><X /></button></div><img src={row.image} alt={row.imageAlt || row.title} className="max-h-[65dvh] w-full object-contain" /><div className="flex items-center justify-between gap-4 p-5"><button aria-label="Previous photograph" onClick={() => move(-1)} className="rounded-full border border-white/30 p-3"><ChevronLeft /></button><div className="text-center"><h2 className="font-title text-xl">{row.title}</h2><p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-slate-300">{row.description}</p></div><button aria-label="Next photograph" onClick={() => move(1)} className="rounded-full border border-white/30 p-3"><ChevronRight /></button></div></dialog>
-}
+import { EmptyResults, searchStyle } from '../components/PublicPage'
 export default function Gallery() {
   const content = useWebsiteContent().gallery
   const [search, setSearch] = useState('')
   const [viewing, setViewing] = useState(null)
   const rows = content.sections.filter(row => row.image && `${row.title} ${row.description}`.toLowerCase().includes(search.trim().toLowerCase()))
-  return <div className="bg-church-beige-light"><PageHero content={content} eyebrow="Church life gallery" /><div className="mx-auto max-w-7xl px-5 py-14 sm:px-8"><div className="mb-9 flex flex-wrap items-end justify-between gap-5"><p role="status" className="text-sm text-slate-500">{rows.length} photographs</p><label className="block w-full space-y-2 text-sm font-medium text-church-blue sm:max-w-sm">Search photographs<input type="search" className={searchStyle} value={search} onChange={event => setSearch(event.target.value)} placeholder="Search moments and captions" /></label></div>{rows.length ? <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">{rows.map((row, index) => <figure key={index} className="overflow-hidden rounded-2xl bg-white"><button className="group relative block w-full overflow-hidden text-left focus-visible:outline-4 focus-visible:outline-church-blue" aria-label={`View photograph: ${row.title}`} onClick={() => setViewing(index)}><img src={row.image} alt={row.imageAlt || row.title} loading="lazy" className={`w-full object-cover transition-transform duration-300 group-hover:scale-105 motion-reduce:transition-none aspect-[4/3]`} /><span className="absolute bottom-3 right-3 rounded-full bg-white/95 p-2 text-church-blue"><Maximize2 size={18} /></span></button><figcaption className="p-5"><h2 className="font-title text-xl text-church-blue">{row.title}</h2><p className="mt-2 text-sm leading-6 text-slate-600">{row.description}</p></figcaption></figure>)}</div> : <EmptyResults />}</div>{viewing !== null && rows[viewing] && <PhotoViewer rows={rows} start={viewing} onClose={() => setViewing(null)} />}</div>
+  return <div className="bg-church-beige-light"><GalleryHero content={content} /><div id="gallery-photos" className="mx-auto max-w-7xl scroll-mt-24 px-5 py-14 sm:px-8"><div className="mb-9 flex flex-wrap items-end justify-between gap-5"><p role="status" className="order-2 text-sm text-slate-500">{rows.length} photographs</p><label className="block w-full space-y-2 text-sm font-medium text-church-blue sm:max-w-sm">Search photographs<input type="search" className={searchStyle} value={search} onChange={event => setSearch(event.target.value)} placeholder="Search moments and captions" /></label></div>{rows.length ? <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">{rows.map((row, index) => <PhotoCard key={index} row={row} onView={() => setViewing(index)} />)}</div> : <EmptyResults />}</div>{viewing !== null && rows[viewing] && <PhotoViewer rows={rows} start={viewing} onClose={() => setViewing(null)} />}</div>
 }

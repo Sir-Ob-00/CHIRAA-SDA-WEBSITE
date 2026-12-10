@@ -1,6 +1,23 @@
+import AboutSection from './About/AboutSection'
+import OurStorySection from './About/OurStorySection'
+import LocalChurchesSection from './About/LocalChurchesSection'
+import ResourcesSection from './Departments/ResourcesSection'
 import { useWebsiteContent } from '../../content/useWebsiteContent'
-import { PageHero, SectionLink } from '../components/PublicPage'
+import { PageHero } from '../components/PublicPage'
 export default function About() {
   const content = useWebsiteContent().about
-  return <div className="bg-church-beige-light"><PageHero content={content} eyebrow="About our church" /><div className="mx-auto max-w-7xl space-y-16 px-5 py-16 sm:px-8 sm:py-24">{content.sections.map((section, index) => <section key={index} id={section.title.toLowerCase().replace(/^our /, '').replace(/\s+/g, '-')} className="grid scroll-mt-28 items-center gap-8 lg:grid-cols-2 lg:gap-16">{section.image && <img src={section.image} alt={section.imageAlt || ''} loading="lazy" className={`aspect-[4/3] w-full rounded-2xl object-cover ${index % 2 ? 'lg:order-2' : ''}`} />}<div className={!section.image ? 'lg:col-span-2 lg:max-w-3xl' : ''}><p className="mb-4 text-xs font-bold tracking-[0.2em] text-church-blue/60">{String(index + 1).padStart(2, '0')} / OUR COMMUNITY</p><h2 className="font-title text-3xl text-church-blue sm:text-4xl">{section.title}</h2><p className="mt-6 whitespace-pre-line leading-8 text-slate-600">{section.description}</p><SectionLink section={section} /></div></section>)}</div></div>
+  return (
+    <div className="bg-church-beige-light">
+      <div className="about-hero-stripes"><PageHero showBreadcrumb={false} content={content} eyebrow="About our church" /></div>
+      <div className="mx-auto max-w-7xl space-y-16 px-5 py-16 sm:px-8 sm:py-24">
+        <OurStorySection story={content.story} />
+        <LocalChurchesSection churches={content.localChurches} />
+        <section aria-labelledby="general-heading" className="space-y-16">
+          <h2 id="general-heading" className="font-title text-3xl text-church-blue sm:text-4xl">{content.generalHeading}</h2>
+          {content.sections.map((section, index) => <AboutSection key={index} section={section} index={index} />)}
+        </section>
+      </div>
+      <ResourcesSection items={content.resources} />
+    </div>
+  )
 }

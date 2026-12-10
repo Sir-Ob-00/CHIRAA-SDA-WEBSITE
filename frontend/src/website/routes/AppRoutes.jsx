@@ -4,6 +4,7 @@ import About from '../pages/About';
 import Contact from '../pages/Contact';
 import Departments from '../pages/Departments';
 import Events from '../pages/Events';
+import Event from '../pages/Event';
 import Gallery from '../pages/Gallery';
 import Sermons from '../pages/Sermons';
 import Donate from '../pages/Donate';
@@ -18,6 +19,7 @@ const AppRoutes = () => {
       <Route path="/departments" element={<Departments />} />
       <Route path="/departments/:department/*" element={<Department />} />
       <Route path="/events" element={<Events />} />
+      <Route path="/events/:eventSlug" element={<Event />} />
       <Route path="/sermons" element={<Sermons />} />
       <Route path="/gallery" element={<Gallery />} />
       <Route path="/contact" element={<Contact />} />

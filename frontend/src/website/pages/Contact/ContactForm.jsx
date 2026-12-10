@@ -1,0 +1,13 @@
+import { useState } from 'react'
+import { Send } from 'lucide-react'
+import { searchStyle } from '../../components/PublicPage'
+
+export default function ContactForm({ content }) {
+  const [message, setMessage] = useState({ name: '', email: '', subject: 'Visiting the church', body: '' })
+  const [ready, setReady] = useState(false)
+  const email = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(content.email) ? content.email : ''
+  const compose = email ? `mailto:${email}?subject=${encodeURIComponent(message.subject)}&body=${encodeURIComponent(`Name: ${message.name}\nEmail: ${message.email}\n\n${message.body}`)}` : ''
+  return (
+    <section className="self-start rounded-2xl border border-church-beige-dark bg-white p-7 sm:p-9"><p className="text-xs font-bold uppercase tracking-widest text-church-blue/60">Start a conversation</p><h2 className="mt-3 font-title text-3xl text-church-blue">How can we help?</h2><p className="mt-4 text-sm leading-7 text-slate-600">Write your message below to prepare an email. Your email app sends the message; this website does not submit or store it.</p>{email ? <form className="mt-7 space-y-5" onSubmit={event => { event.preventDefault(); setReady(true) }} onChange={() => setReady(false)}>{[['name', 'Your name', 'text'], ['email', 'Your email', 'email'], ['subject', 'Subject', 'text']].map(([key, label, type]) => <label key={key} className="block space-y-2 text-sm font-medium text-slate-700"><span>{label}</span><input required type={type} autoComplete={key === 'subject' ? 'off' : key} maxLength={key === 'subject' ? 150 : 200} className={searchStyle} value={message[key]} onChange={event => setMessage({ ...message, [key]: event.target.value })} /></label>)}<label className="block space-y-2 text-sm font-medium text-slate-700"><span>Your message</span><textarea required rows={6} maxLength={3000} className={searchStyle} value={message.body} onChange={event => setMessage({ ...message, body: event.target.value })} /></label><button className="inline-flex items-center gap-2 rounded-lg bg-church-blue px-5 py-3 font-semibold text-white"><Send size={17} />Prepare email</button>{ready && <div role="status" className="space-y-3 rounded-xl bg-blue-50 p-4 text-sm text-church-blue"><p>Your email is ready. Open your email app to review and send it. Nothing has been sent yet.</p><a className="inline-block font-bold underline underline-offset-4" href={compose}>Open email app</a></div>}</form> : <p className="mt-7 rounded-xl bg-blue-50 p-4 text-sm text-church-blue">Please use the visit information to get in touch. An email address has not been provided.</p>}</section>
+  )
+}

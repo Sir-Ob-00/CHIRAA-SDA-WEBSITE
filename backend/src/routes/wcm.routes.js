@@ -1,3 +1,4 @@
+import { wcmSections } from '../../../frontend/src/content/defaults.js'
 import express from 'express'
 import { z } from 'zod'
 import { pool, withTransaction } from '../config/db.js'
@@ -13,10 +14,10 @@ import {
 export const wcmRouter = express.Router()
 wcmRouter.use(authOptional, requireAuth, loadAssignment)
 
-const sectionIds = ['home','about','departments','youth','women','men','children','music','events','sermons','gallery','contact','navbar','footer']
+const sectionIds = ['home','about','departments','youth','women','men','children','music','sabbath-school','events','sermons','gallery','donate','contact','navbar','footer']
 
 wcmRouter.get('/sections', asyncHandler(async (req, res) => {
-  res.json({ data: sectionIds.map(id => ({ id, publicPath: id === 'navbar' || id === 'footer' ? null : `/${id === 'home' ? '' : id}` })) })
+  res.json({ data: wcmSections.map(section => ({ id: section.id, publicPath: ['navbar', 'footer'].includes(section.id) ? null : section.path })) })
 }))
 
 wcmRouter.get('/sections/:sectionId', asyncHandler(async (req, res) => {

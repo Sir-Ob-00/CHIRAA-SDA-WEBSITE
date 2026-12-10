@@ -1,2 +1,3 @@
 import CollectionPage from '../components/CollectionPage'
-export default function Sermons() { return <CollectionPage contentId="sermons" eyebrow="Sermons" /> }
+import SermonsHero from './Sermons/SermonsHero'
+export default function Sermons() { return <CollectionPage contentId="sermons" eyebrow="Sermons" Hero={SermonsHero} /> }

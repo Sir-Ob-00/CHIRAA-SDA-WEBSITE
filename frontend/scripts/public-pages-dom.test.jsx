@@ -17,6 +17,8 @@ async function main() {
   window.HTMLElement.prototype.scrollTo = () => {}
   window.HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', '') }
   window.HTMLDialogElement.prototype.close = function () { this.removeAttribute('open') }
+  window.scrollTo = () => {}
+  window.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} })
   window.confirm = () => true
   const { createRoot } = await import('react-dom/client')
   let root
@@ -38,13 +40,30 @@ async function main() {
 
   globalThis.fetch = async () => ({ ok: true, status: 200, headers: { get: () => null }, json: async () => ({ data: { sections: defaultContent, customPages: [] } }) })
   try {
-    for (const path of ['/about', '/departments', '/departments/youth', '/departments/women', '/departments/men', '/departments/children', '/departments/music', '/events', '/sermons', '/gallery', '/contact']) {
+    for (const path of ['/about', '/departments', '/departments/youth', '/departments/women', '/departments/men', '/departments/children', '/departments/sabbath-school', '/events', '/sermons', '/gallery', '/contact']) {
       await render(path)
       assert.equal(document.querySelectorAll('main h1').length, 1, path)
-      assert.ok(document.querySelector('nav[aria-label="Breadcrumb"]'), path)
+      assert.ok(document.querySelector('main header'), path)
       assert.ok(!document.querySelector('main').textContent.includes('Demo content'), path)
       await unmount()
     }
+    const managed = structuredClone(defaultContent)
+    managed.about.story.description = 'Updated district story'
+    managed.about.localChurches[0].title = 'Updated local church'
+    managed.women.leader.name = 'Updated leader name'
+    managed.women.sections[0].description = 'Updated women mission'
+    managed.women.resources[0].links[0].url = 'https://example.com/resource'
+    await act(async () => setContentFromApi({ sections: managed }))
+    await render('/about')
+    assert.ok(document.body.textContent.includes('Updated district story'))
+    assert.ok(document.body.textContent.includes('Updated local church'))
+    await unmount()
+    await render('/departments/women')
+    assert.ok(document.body.textContent.includes('Updated leader name'))
+    assert.ok(document.body.textContent.includes('Updated women mission'))
+    assert.ok(document.querySelector('a[href="https://example.com/resource"]'))
+    await unmount()
+    await act(async () => setContentFromApi({ sections: defaultContent }))
     await render('/events')
     await fill(document.querySelector('input[type="search"]'), 'no-result-test')
     assert.ok(document.body.textContent.includes('No matching items'))

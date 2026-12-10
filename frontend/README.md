@@ -2,6 +2,9 @@
 
 One React and Vite application for the public website and church dashboard.
 
+See the [color palette and typography reference](DESIGN-SYSTEM.md) for theme
+colors, font families, loaded weights, and usage examples.
+
 ## Development
 
 Run these commands from `CHIRAA-SDA-WEBSITE`:

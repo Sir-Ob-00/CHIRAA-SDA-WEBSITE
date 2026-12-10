@@ -30,7 +30,7 @@ export function arrayTemplate(items) {
 
 function normalize(value, fallback, key = '') {
   if (Array.isArray(fallback)) {
-    const template = key === 'customPages' ? customPageTemplate : arrayTemplate(fallback)
+    const template = key === 'customPages' ? customPageTemplate : key === 'items' ? { text: '' } : arrayTemplate(fallback)
     return Array.isArray(value) ? value.map(item => normalize(item, template)) : fallback
   }
   if (fallback && typeof fallback === 'object') {
@@ -48,7 +48,7 @@ export function normalizeContent(value, fallback) {
 }
 
 export function isUrlField(key) {
-  return /^(src|path|to|logo|image\d*|link\d*|.*Url)$/i.test(key)
+  return /^(src|path|to|url|logo|image\d*|link\d*|.*Url)$/i.test(key)
 }
 
 export function validateContent(value, path = []) {

@@ -18,9 +18,19 @@ try {
   }
   globalThis.window = browser
 
-  assert.equal(wcmSections.length, 14)
+  assert.equal(wcmSections.length, 15)
   assert.equal(Object.keys(defaultContent.home).length, 9)
-  assert.ok(!('hero' in defaultContent.home))
+  assert.ok('hero' in defaultContent.home)
+  assert.ok(!('newsletter' in defaultContent.home))
+  assert.ok(wcmSections.some(section => section.id === 'sabbath-school'))
+  assert.ok(!wcmSections.some(section => section.id === 'music'))
+  for (const id of ['youth', 'women', 'men', 'children', 'sabbath-school']) {
+    const draft = structuredClone(defaultContent[id])
+    draft.leader.name = 'Updated leader'
+    draft.heroSlides[0].src = '/images/updated.jpg'
+    draft.sections[0].description = 'Updated mission'
+    assert.deepEqual(store.normalizeContent(draft, defaultContent[id]), draft)
+  }
   assert.equal(Object.keys(staticImageMap.default).length, 12, 'Every image in frontend/public/images has a Cloudinary URL')
   assert.ok(Object.values(staticImageMap.default).every(url => url.startsWith('https://res.cloudinary.com/')))
   assert.equal(imageResolver.resolveStaticImage('/images/1.jpg?width=320'), `${staticImageMap.default['/images/1.jpg']}?width=320`)

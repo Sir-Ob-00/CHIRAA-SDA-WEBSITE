@@ -59,7 +59,7 @@ publicRouter.get('/pages', asyncHandler(async (req, res) => {
 }))
 
 publicRouter.get('/content/:sectionId', asyncHandler(async (req, res) => {
-  const allowed = new Set(['home','about','departments','youth','women','men','children','music','events','sermons','gallery','contact','navbar','footer'])
+  const allowed = new Set(['home','about','departments','youth','women','men','children','music','sabbath-school','events','sermons','gallery','donate','contact','navbar','footer'])
   if (!allowed.has(req.params.sectionId)) throw new ApiError(404, 'NOT_FOUND', 'Unknown public content section.')
   const result = await pool.query('SELECT value,revision FROM wcm_sections WHERE section_id=$1', [req.params.sectionId])
   const value = result.rows[0]?.value || {}

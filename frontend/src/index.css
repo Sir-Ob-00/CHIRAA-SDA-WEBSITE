@@ -1,5 +1,131 @@
 @import "tailwindcss";
 
+.about-hero-stripes > header {
+  background-image: repeating-linear-gradient(125deg, transparent 0, transparent 72px, #ffffff07 72px, #ffffff07 110px, transparent 110px, transparent 155px);
+}
+
+.curved-gallery-stage {
+  position: relative;
+  height: clamp(24rem, 65vh, 44rem);
+  width: 100%;
+  perspective: 1200px;
+  overflow: hidden;
+}
+.curved-gallery-image {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 29vw;
+  height: 72%;
+  margin: 0;
+  overflow: hidden;
+  border-radius: 1rem;
+  box-shadow: 0 20px 45px #1f293733;
+  transform: translate(-50%, -50%) translateX(calc(var(--offset) * 30vw)) rotateY(calc(var(--offset) * -12deg)) scale(calc(0.82 + var(--distance) * 0.16));
+}
+@media (max-width: 640px) {
+  .curved-gallery-stage { height: 26rem; }
+  .curved-gallery-image {
+    width: 65vw;
+    transform: translate(-50%, -50%) translateX(calc(var(--offset) * 64vw)) rotateY(calc(var(--offset) * -12deg)) scale(calc(0.88 + var(--distance) * 0.12));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .curved-gallery-image { transition: none; }
+}
+
+.upcoming-event-overlay {
+  transform: translateX(-100%);
+  opacity: 0;
+  pointer-events: none;
+  transition: transform 500ms ease-out, opacity 500ms ease-out;
+}
+.upcoming-event-card:hover .upcoming-event-overlay,
+.upcoming-event-card:focus-within .upcoming-event-overlay,
+.upcoming-event-card.is-expanded .upcoming-event-overlay {
+  transform: translateX(0);
+  opacity: 1;
+}
+.upcoming-event-card:hover .upcoming-event-overlay a,
+.upcoming-event-card:focus-within .upcoming-event-overlay a,
+.upcoming-event-card.is-expanded .upcoming-event-overlay a { pointer-events: auto; }
+@media (prefers-reduced-motion: reduce) {
+  .upcoming-event-overlay { transition: none; }
+}
+
+.event-titles-track {
+  display: flex;
+  width: max-content;
+  animation: event-titles-scroll 30s linear infinite;
+}
+.event-titles-group {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: space-around;
+  min-width: 100vw;
+  white-space: nowrap;
+}
+.event-titles-slider:hover .event-titles-track { animation-play-state: paused; }
+@keyframes event-titles-scroll {
+  to { transform: translateX(-50%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .event-titles-track { animation: none; width: 100%; }
+  .event-titles-group { min-width: 0; width: 100%; flex-wrap: wrap; gap: 1rem; white-space: normal; }
+  .event-titles-group + .event-titles-group { display: none; }
+}
+
+.hero-typewriter { display: grid; }
+.hero-typewriter-size,
+.hero-typewriter-text { grid-area: 1 / 1; }
+.hero-typewriter-size { visibility: hidden; }
+.hero-typewriter-cursor {
+  font-weight: 400;
+  animation: hero-cursor-blink 1s step-end infinite;
+}
+@keyframes hero-cursor-blink {
+  50% { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hero-typewriter-cursor { display: none; }
+}
+
+/* Decorative globe behind the home hero. */
+.hero-globe {
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  width: clamp(32rem, 75vw, 75rem);
+  aspect-ratio: 1;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%) rotate(-18deg);
+  color: #b4a181;
+  opacity: 0.22;
+}
+
+.hero-globe svg {
+  width: 100%;
+  height: 100%;
+  stroke: currentColor;
+  stroke-width: 1.2;
+}
+
+.hero-globe-meridians {
+  transform-origin: 300px 300px;
+  animation: hero-globe-turn 40s linear infinite;
+}
+
+@keyframes hero-globe-turn {
+  from { transform: rotateY(0deg); }
+  to { transform: rotateY(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-globe-meridians { animation: none; }
+}
+
 @theme {  
             /* Fonts family */
         --font-title: 'Playfair Display', 'serif';

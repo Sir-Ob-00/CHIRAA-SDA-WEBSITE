@@ -1,6 +1,6 @@
 import { resolveStaticImages } from './staticImages.js'
 
-// Existing Home content. The hero deliberately remains outside WCM.
+// Base Home content, extended by managedDefaults.js for the current website.
 export const homeDefaults = resolveStaticImages({
   "pastorWelcome": {
     "heading": "A Message from Our District Pastor",

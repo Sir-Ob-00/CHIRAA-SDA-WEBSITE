@@ -8,10 +8,10 @@ const ministry = (title, intro, image, activities) => page(title, intro, image, 
 ])
 export const publicPageDefaults = {
   about: page('Rooted in faith. Growing together.', 'We are a Seventh-day Adventist community in Chiraa, Ghana, following Jesus and sharing His love through worship, friendship and service.', '/images/1.jpg', [
-    card('Our mission', 'To share the good news of Jesus Christ, nurture a living faith and serve our neighbours with compassion. We believe a church is a community where people are known, encouraged and equipped to make a difference.', '/images/district_games.jpg', 'Find a ministry', '/departments'),
-    card('Our beliefs', 'Our faith is centred on Jesus Christ and grounded in the Bible. We celebrate the seventh-day Sabbath as a gift of rest, worship and fellowship, and look forward with hope to the return of Jesus. Prayer, Bible study and practical care for others shape our life together.', '/images/anniversary_2.jpg', 'Join us for worship', '/contact'),
-    card('Our history', 'Our story is part of the wider Adventist journey: people coming together around Scripture, worship and the hope found in Jesus. Here in Chiraa, that story continues through shared worship, family life, ministry and service. Our gallery offers a glimpse of the community we are building together.', '/images/anniversary_3.jpg', 'Explore church life', '/gallery'),
-    card('A place for you', 'Whether you are exploring faith, visiting the area or looking for a church family, you are welcome. Come as you are, bring your questions and take your next step with us.', '/images/women_ministries.jpg', 'Plan your visit', '/contact'),
+    card("Our Mission", "The mission of the Seventh-day Adventist Church is to make disciples of Jesus Christ who live as His loving witnesses and proclaim the everlasting gospel of the Three Angels? Messages (Revelation 14:6?12) in preparation for His soon return. Its vision is the restoration of all creation to full harmony with God?s will and righteousness.", "/images/district_games.jpg", "Get to know more", "https://gc.adventist.org/official-statements/mission-statement-of-the-seventh-day-adventist-church/"),
+    card("Our Beliefs", "Upholding the Protestant conviction of Sola Scriptura (?Bible only?), these 28 Fundamental Beliefs describe how Seventh-day Adventists interpret Scripture for daily application.", "/images/anniversary_2.jpg", "Read more", "https://adventist.org/beliefs"),
+    card("Our History", "Before becoming Seventh-day Adventists, the founders of the denomination were sitting in the pews of other protestant churches in the early-to-mid 1800s. They were farmers, lawyers, teachers?and a handful of Adventism?s prominent early leaders were already involved in pastoral ministry.", "/images/anniversary_3.jpg", "Read More", "https://adventist.org/identity/history"),
+    card("Our Identity", "Did you recently meet an Adventist? Maybe you saw an ad for an event at a local Adventist church, or drove by one of the denomination?s schools or hospitals. You may have just heard the word ?Adventist? somewhere and want to find more about what it means.", "/images/women_ministries.jpg", "Read more", "https://adventist.org/identity"),
   ]),
   departments: page('A place to belong. A way to serve.', 'Discover the ministries that help our church family grow in faith, care for one another and serve the community.', '/images/district_games.jpg', [
     card('Youth Ministries', 'Friendship, Bible discovery, service and leadership for young people. Explore opportunities to grow in faith and put it into action.', '/images/play_grounds.jpg', 'Explore Youth Ministries', '/departments/youth'),
@@ -19,6 +19,10 @@ export const publicPageDefaults = {
     card("Men's Ministry", 'Growing as men of faith through honest friendship, responsibility, service and care for our families and neighbours.', '/images/district_games.jpg', "Explore Men's Ministry", '/departments/men'),
     card("Children's Ministry", 'Helping children discover the love of Jesus through Bible stories, songs, creative learning and a caring church community.', '/images/anniversary_2.jpg', "Explore Children's Ministry", '/departments/children'),
     card('Music Department', 'Using our voices and musical gifts to lead worship, encourage the congregation and share the message of hope.', '/images/anniversary_3.jpg', 'Explore Music Ministry', '/departments/music'),
+  ]),
+  'sabbath-school': ministry('Sabbath School/Personal Ministries', 'Growing together through Bible study, fellowship, and sharing the love of Jesus with our neighbours.', '/images/ministries/sabbathschool-400x356-1.webp', [
+    ['Bible study', 'Explore Scripture together during Sabbath School and discover how its message applies to everyday life.'],
+    ['Personal ministries', 'Share your faith through friendship, practical service, and caring for the needs of others.'],
   ]),
   youth: ministry('Youth Ministries', 'A community where young people can belong, explore the Bible, develop their gifts and serve with purpose.', '/images/play_grounds.jpg', [
     ['Faith and friendship', 'Discover Scripture together, ask questions and build friendships that encourage a growing relationship with Jesus.'],
@@ -68,7 +72,7 @@ export const publicPageDefaults = {
   ]),
   contact: {
     title: "Let's connect.", intro: 'Visiting for the first time, looking for a ministry or simply have a question? We would love to hear from you.',
-    churchName: 'Chiraa SDA Central Church', address: 'Chiraa, Ghana', phone: '', email: 'info@chiraasda.org',
+    churchName: 'Chiraa District SDA Church', address: 'Chiraa, Ghana', phone: '', email: 'info@chiraasda.org',
     worshipTimes: 'Sabbath School: Saturday 9:00 AM\nDivine Service: Saturday 11:00 AM',
     visitTitle: 'You are welcome here', visitText: 'Join us for Sabbath worship and Bible study. You do not need to be a member to visit. If you need help finding the church, would like to know what to expect or have questions about activities for your family, please email us before your visit.',
     directionsLabel: 'Ask for directions', directionsUrl: 'mailto:info@chiraasda.org?subject=Directions%20to%20the%20church',

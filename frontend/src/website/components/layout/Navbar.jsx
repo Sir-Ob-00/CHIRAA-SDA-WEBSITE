@@ -1,5 +1,5 @@
 import { Link, useLocation } from 'react-router-dom';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useWebsiteContent } from '../../../content/useWebsiteContent';
 
 const Navbar = () => {
@@ -10,8 +10,41 @@ const Navbar = () => {
   const [mobileSubDropdownOpen, setMobileSubDropdownOpen] = useState(null);
   const location = useLocation();
 
+  useEffect(() => {
+    const closeDropdowns = () => {
+      setDropdownOpen(null);
+      setSubDropdownOpen(null);
+      setMobileDropdownOpen(null);
+      setMobileSubDropdownOpen(null);
+    };
+    const handleClick = event => {
+      // Leave menu controls usable, but dismiss after selecting a link.
+      if (!event.target.closest('[data-nav-dropdown]') || event.target.closest('a')) {
+        closeDropdowns();
+      }
+    };
+    const handleKeyDown = event => {
+      if (event.key === 'Escape') closeDropdowns();
+    };
+    document.addEventListener('click', handleClick);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('click', handleClick);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, []);
+
   const content = useWebsiteContent().navbar;
-  const navLinks = content.links;
+  const updateMinistryLink = link => ({
+    ...link,
+    ...(link.path === '/departments/music' ? {
+      name: 'Sabbath School/Personal Ministries',
+      path: '/departments/sabbath-school',
+    } : {}),
+    ...(link.dropdown ? { dropdown: link.dropdown.map(updateMinistryLink) } : {}),
+    ...(link.subDropdown ? { subDropdown: link.subDropdown.map(updateMinistryLink) } : {}),
+  });
+  const navLinks = content.links.map(updateMinistryLink);
 
   const isActive = (path) => location.pathname === path;
 
@@ -29,11 +62,11 @@ const Navbar = () => {
           </div>
 
           {/* Desktop Navigation */}
-          <div className="hidden md:flex space-x-1">
+          <div className="hidden md:flex items-center space-x-1">
             {navLinks.map((link, index) => (
               <div key={index} className="relative">
                 {link.dropdown ? (
-                  <div className="relative">
+                  <div className="relative" data-nav-dropdown>
                     <button
                       aria-expanded={dropdownOpen === link.name}
                       onClick={() => setDropdownOpen(dropdownOpen === link.name ? null : link.name)}
@@ -64,8 +97,13 @@ const Navbar = () => {
                           {link.dropdown.map((subLink, subIndex) => (
                             <div key={subIndex} className="relative">
                               {subLink.subDropdown ? (
-                                <div className="relative">
+                                <div
+                                  className="relative"
+                                  onMouseEnter={() => setSubDropdownOpen(subLink.name)}
+                                  onMouseLeave={() => setSubDropdownOpen(null)}
+                                >
                                   <button
+                                    aria-expanded={subDropdownOpen === subLink.name}
                                     onClick={() => setSubDropdownOpen(subDropdownOpen === subLink.name ? null : subLink.name)}
                                     className="w-full flex items-center justify-between px-4 py-2 text-sm font-body text-church-text-dark hover:bg-church-beige hover:text-church-blue transition-colors duration-200"
                                   >
@@ -84,7 +122,7 @@ const Navbar = () => {
                                   
                                   {/* Sub-dropdown Menu */}
                                   {subDropdownOpen === subLink.name && (
-                                    <div className="absolute top-0 left-full ml-1 w-52 bg-church-beige-light rounded-md shadow-lg border border-church-beige-dark z-60">
+                                    <div className="absolute top-0 left-full w-52 bg-church-beige-light rounded-md shadow-lg border border-church-beige-dark z-60">
                                       <div className="py-1">
                                         <Link to={subLink.path} onClick={() => { setSubDropdownOpen(null); setDropdownOpen(null) }} className="block border-b border-church-beige px-4 py-2 text-sm font-semibold text-church-blue">{content.overviewLabel}</Link>
                                         {subLink.subDropdown.map((nestedLink, nestedIndex) => (
@@ -117,7 +155,7 @@ const Navbar = () => {
                 ) : (
                   <Link
                     to={link.path}
-                    className={`px-3 py-2 rounded-md text-sm font-medium font-button transition-colors duration-200 ${
+                    className={`flex items-center px-3 py-2 rounded-md text-sm font-medium font-button transition-colors duration-200 ${
                       isActive(link.path)
                         ? 'bg-church-gold text-church-text-dark'
                         : 'text-church-text-light hover:bg-church-blue-light hover:text-church-gold'
@@ -156,7 +194,7 @@ const Navbar = () => {
               {navLinks.map((link, index) => (
                 <div key={index}>
                   {link.dropdown ? (
-                    <div>
+                    <div data-nav-dropdown>
                       <button
                         aria-expanded={mobileDropdownOpen === link.name}
                         onClick={() => setMobileDropdownOpen(mobileDropdownOpen === link.name ? null : link.name)}
@@ -191,7 +229,7 @@ const Navbar = () => {
                                     onClick={() => setMobileSubDropdownOpen(mobileSubDropdownOpen === subLink.name ? null : subLink.name)}
                                     className="w-full flex items-center justify-between px-3 py-2 text-sm font-body text-church-text-light opacity-80 hover:opacity-100 hover:text-church-gold transition-colors duration-200"
                                   >
-                                    <span>• {subLink.name}</span>
+                                    <span>â€¢ {subLink.name}</span>
                                     <svg aria-hidden="true" 
                                       className={`h-3 w-3 transition-transform duration-200 ${
                                         mobileSubDropdownOpen === subLink.name ? 'rotate-180' : ''
@@ -218,7 +256,7 @@ const Navbar = () => {
                                           }}
                                           className="block px-3 py-2 text-xs font-body text-church-text-light opacity-70 hover:opacity-100 hover:text-church-gold transition-colors duration-200"
                                         >
-                                          ◦ {nestedLink.name}
+                                          â—¦ {nestedLink.name}
                                         </Link>
                                       ))}
                                     </div>
@@ -233,7 +271,7 @@ const Navbar = () => {
                                   }}
                                   className="block px-3 py-2 text-sm font-body text-church-text-light opacity-80 hover:opacity-100 hover:text-church-gold transition-colors duration-200"
                                 >
-                                  • {subLink.name}
+                                  â€¢ {subLink.name}
                                 </Link>
                               )}
                             </div>

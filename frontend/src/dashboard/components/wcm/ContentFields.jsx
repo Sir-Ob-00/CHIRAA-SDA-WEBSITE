@@ -4,17 +4,11 @@ import { arrayTemplate, isUrlField } from '../../../content/contentStore'
 import { resolveStaticImage } from '../../../content/staticImages'
 import { apiData, apiUrl, uploadMedia } from '../../../api/client'
 
-const media = [
-  '/logos/Church logo.png', '/logos/Church logo white.png', '/images/1.jpg',
-  '/images/ps. kyeremeh_District_Pastor.jpg', '/images/anniversary_2.jpg',
-  '/images/anniversary_3.jpg', '/images/district_games.jpg', '/images/play_grounds.jpg',
-  '/images/women_ministries.jpg', '/images/women_minitries_2.jpg',
-  '/images/anniversary committee.jpg', '/images/upcoming/Camp Meetig 2025 .jpg',
-  '/images/upcoming/PF Homecoming 25.jpg', '/images/upcoming/PF Homecoming 25 fundraiser.jpg',
-]
+const media = Object.keys(import.meta.glob('/public/images/**/*', { eager: true, query: '?url', import: 'default' })).map(path => path.replace('/public', ''))
+
 
 function labelFor(key) {
-  const labels = { src: 'Image URL', alt: 'Image description', path: 'Link destination', useDailyVerse: 'Use the automatic daily Bible verse', subDropdown: 'Nested menu', dropdown: 'Submenu', sections: 'Content cards', links: 'Links', paragraph: 'Description', paragraph2: 'Additional text', text: 'Button text' }
+  const labels = { src: 'Image URL', alt: 'Image description', path: 'Link destination', useDailyVerse: 'Use the automatic daily Bible verse', subDropdown: 'Nested menu', dropdown: 'Submenu', sections: 'Page sections', heroSlides: 'Hero slideshow images', gallery: 'Gallery images', leader: 'Department leader', resources: 'Resources', clubs: 'Clubs and links', localChurches: 'Local churches', churches: 'Church locations', items: 'List items', mapQuery: 'Google Maps place or plus code', links: 'Links', paragraph: 'Description', paragraph2: 'Additional text', text: 'Button text' }
   return labels[key] || key.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/(\D)(\d)/g, '$1 $2').replace(/^./, s => s.toUpperCase())
 }
 
@@ -60,7 +54,7 @@ function ContentField({ name, value, schema, onChange, sectionId, depth }) {
   }
 
   if (Array.isArray(value)) {
-    const template = arrayTemplate(schema?.length ? schema : value)
+    const template = name === 'items' ? { text: '' } : arrayTemplate(schema?.length ? schema : value)
     const add = () => {
       const item = structuredClone(template)
       delete item.dropdown

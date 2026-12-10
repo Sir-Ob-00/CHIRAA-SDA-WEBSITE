@@ -65,8 +65,8 @@ export const navigationDefaults = {
           "path": "/departments/children"
         },
         {
-          "name": "Music Department",
-          "path": "/departments/music"
+          "name": "Sabbath School/Personal Ministries",
+          "path": "/departments/sabbath-school"
         }
       ]
     },

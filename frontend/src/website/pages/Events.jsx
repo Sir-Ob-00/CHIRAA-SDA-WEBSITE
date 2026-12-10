@@ -1,2 +1,3 @@
 import CollectionPage from '../components/CollectionPage'
-export default function Events() { return <CollectionPage contentId="events" eyebrow="Events & announcements" /> }
+import EventsHero from './Events/EventsHero'
+export default function Events() { return <CollectionPage contentId="events" eyebrow="Events & announcements" Hero={EventsHero} /> }

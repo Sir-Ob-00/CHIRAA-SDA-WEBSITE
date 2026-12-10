@@ -1,10 +1,11 @@
 import { isDeepStrictEqual } from 'node:util'
 import { defaultContent, wcmSections } from '../../../frontend/src/content/defaults.js'
+import { publicPageDefaults } from '../../../frontend/src/content/publicPageDefaults.js'
 
 // Upgrade only the exact untouched starter rows. A deliberately emptied editor is preserved.
 export function isStarterSection(id, row) {
   if (id === 'children' && Number(row.revision) === 1) {
-    const original = structuredClone(defaultContent.children)
+    const original = structuredClone(publicPageDefaults.children)
     original.sections[2].description = original.sections[2].description.replace('the faith journey of their children.', 'the faith journey of their children journey.')
     return isDeepStrictEqual(row.value, original)
   }
