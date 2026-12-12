@@ -1,3 +1,4 @@
+import { refreshWebsiteContent } from '../src/content/useWebsiteContent'
 import assert from 'node:assert/strict'
 import { JSDOM } from 'jsdom'
 import React, { act } from 'react'
@@ -101,6 +102,18 @@ async function main() {
     replacement.sermons.sections = []
     await act(async () => setContentFromApi({ sections: replacement, customPages: [] }))
     assert.ok(document.body.textContent.includes('No matching items'))
+    await unmount()
+    await act(async () => setContentFromApi({ sections: { about: {} } }))
+    await render('/about')
+    assert.ok(document.querySelector('main').textContent.includes('Content Unavailable'))
+    globalThis.fetch = async () => { throw new Error('Temporary connection failure') }
+    await click([...document.querySelectorAll('main button')].find(button => button.textContent === 'Reload'))
+    assert.ok(document.querySelector('main').textContent.includes('Content Unavailable'))
+    globalThis.fetch = async () => ({ ok: true, status: 200, headers: { get: () => null }, json: async () => ({ data: { sections: defaultContent, customPages: [] } }) })
+    await click([...document.querySelectorAll('main button')].find(button => button.textContent === 'Reload'))
+    assert.ok(document.querySelector('main').textContent.includes(defaultContent.about.title))
+    assert.ok(!document.querySelector('main').textContent.includes('Content Unavailable'))
+    await act(async () => refreshWebsiteContent(true))
     console.log('Public page checks passed: all requested routes, ministry details, WCM updates, empty states, event search, gallery viewer, honest contact email and sermon playback.')
   } finally { if (root) await unmount(); dom.window.close() }
 }

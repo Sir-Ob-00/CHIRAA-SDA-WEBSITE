@@ -12,6 +12,7 @@ const operations = [
   { section: 'finance', label: 'Finance', path: 'finance', icon: 'finance' },
 ]
 export function navigationFor(roleId, state) {
+  if (!roleId) return []
   const role = roleFor(roleId)
   const website = { label: 'Website', items: websiteNavigation(state ? contentAccess(state) : role.wcm ? { editable: true } : null) }
   const pastor = [operations[0], operations[1], { ...operations[3], label: 'District Calendar', path: 'district-calendar' }, operations[5]]

@@ -1,3 +1,4 @@
+import { wcmSectionIds } from '../utils/wcm-content.js'
 import express from 'express'
 import { z } from 'zod'
 import { pool } from '../config/db.js'
@@ -59,10 +60,11 @@ publicRouter.get('/pages', asyncHandler(async (req, res) => {
 }))
 
 publicRouter.get('/content/:sectionId', asyncHandler(async (req, res) => {
-  const allowed = new Set(['home','about','departments','youth','women','men','children','music','sabbath-school','events','sermons','gallery','donate','contact','navbar','footer'])
+  const allowed = new Set(wcmSectionIds)
   if (!allowed.has(req.params.sectionId)) throw new ApiError(404, 'NOT_FOUND', 'Unknown public content section.')
   const result = await pool.query('SELECT value,revision FROM wcm_sections WHERE section_id=$1', [req.params.sectionId])
-  const value = result.rows[0]?.value || {}
+  if (!result.rowCount) throw new ApiError(404, 'CONTENT_UNAVAILABLE', 'Content Unavailable')
+  const value = result.rows[0].value
   res.json({ data: await renderPublicWcmValue(value, 'wcm_section', req.params.sectionId) })
 }))
 

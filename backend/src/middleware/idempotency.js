@@ -15,3 +15,11 @@ export async function completeIdempotent(client, actorId, action, key, entityTyp
     ON CONFLICT (key,actor_id,action) DO NOTHING
   `, [key, actorId, action, entityType, entityId, responseStatus])
 }
+
+export async function guardIdempotency(client, req) {
+  if (!req.idempotencyKey) return;
+  const lock = `${req.auth.officerId}:${req.idempotencyKey}`;
+  await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [lock]);
+  const previous = await client.query('SELECT entity_id FROM idempotency_keys WHERE actor_id=$1 AND key=$2', [req.auth.officerId, req.idempotencyKey]);
+  if (previous.rowCount) throw new ApiError(409, 'DUPLICATE_REQUEST', 'This request has already been saved. Reload the records before retrying.');
+}

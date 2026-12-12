@@ -1,13 +1,15 @@
+import { currentPeriod, currentQuarter } from '../utils/reporting-period.js'
 import express from 'express'
 import { z } from 'zod'
 import { pool,withTransaction } from '../config/db.js'
-import { authOptional,loadAssignment,requireAuth } from '../middleware/auth.js'
+import { authOptional,loadAssignment,requireAuth, requireAssignment, registerScopeParameters } from '../middleware/auth.js'
 import { ApiError,asyncHandler } from '../middleware/errors.js'
 import { setRevision,requireIfMatch } from '../utils/etag.js'
-import { requireIdempotency,completeIdempotent } from '../middleware/idempotency.js'
+import { requireIdempotency,completeIdempotent,guardIdempotency } from '../middleware/idempotency.js'
 
 export const programmesRouter=express.Router()
-programmesRouter.use(authOptional,requireAuth,loadAssignment)
+programmesRouter.use(authOptional,requireAuth,loadAssignment,requireAssignment)
+registerScopeParameters(programmesRouter)
 
 programmesRouter.get('/programmes',asyncHandler(async(req,res)=>{
   const params=[];const filters=[];const role=req.assignment?.role
@@ -43,14 +45,18 @@ programmesRouter.post('/programmes',asyncHandler(async(req,res)=>{
 programmesRouter.get('/programmes/:programmeId',asyncHandler(async(req,res)=>{
   const result=await pool.query('SELECT * FROM programmes WHERE id=$1',[req.params.programmeId])
   if(!result.rowCount) throw new ApiError(404,'NOT_FOUND','Programme not found.')
-  setRevision(res,result.rows[0].revision)
-  res.json({data:result.rows[0]})
+  const row=result.rows[0]
+  if(req.assignment.church_id && row.church_id!==req.assignment.church_id) throw new ApiError(403,'FORBIDDEN','Programme is outside your congregation.')
+  if(req.assignment.department_id && row.department_id!==req.assignment.department_id) throw new ApiError(403,'FORBIDDEN','Programme is outside your department.')
+  setRevision(res,row.revision)
+  res.json({data:row})
 }))
 
 programmesRouter.patch('/programmes/:programmeId',asyncHandler(async(req,res)=>{
   const body=programmeSchema.partial().parse(req.body)
   const current=await pool.query('SELECT * FROM programmes WHERE id=$1',[req.params.programmeId])
   if(!current.rowCount) throw new ApiError(404,'NOT_FOUND','Programme not found.')
+  canWriteProgramme(req,{scope:current.rows[0].scope,churchId:current.rows[0].church_id,departmentId:current.rows[0].department_id})
   canWriteProgramme(req,{scope:body.scope||current.rows[0].scope,churchId:body.churchId??current.rows[0].church_id,departmentId:body.departmentId||current.rows[0].department_id})
   requireIfMatch(req,current.rows[0].revision)
   const row=current.rows[0]
@@ -62,6 +68,8 @@ programmesRouter.patch('/programmes/:programmeId',asyncHandler(async(req,res)=>{
 
 programmesRouter.get('/programme-reports',asyncHandler(async(req,res)=>{
   const role=req.assignment?.role;const params=[];const filters=[]
+  if(!['system-admin','district-pastor','district-clerk','local-church-clerk','district-department-leader','local-department-leader'].includes(role)) throw new ApiError(403,'FORBIDDEN','No programme report scope.')
+  if(['district-pastor','district-clerk'].includes(role)) filters.push("status<> 'Draft'")
   if(req.query.churchId){params.push(req.query.churchId);filters.push(`church_id=$${params.length}`)}
   if(req.query.departmentId){params.push(req.query.departmentId);filters.push(`department_id=$${params.length}`)}
   if(req.query.periodId){params.push(req.query.periodId);filters.push(`month=$${params.length}`)}
@@ -74,6 +82,17 @@ programmesRouter.get('/programme-reports',asyncHandler(async(req,res)=>{
   res.json({data:result.rows})
 }))
 
+
+function reportScope(req, row, write = false) {
+  const role = req.assignment.role;
+  const writers = ['local-church-clerk', 'local-department-leader', 'district-department-leader'];
+  if (write && !writers.includes(role)) throw new ApiError(403, 'FORBIDDEN', 'This assignment cannot edit or submit programme reports.');
+  if (!write && ![...writers, 'system-admin', 'district-pastor', 'district-clerk'].includes(role)) throw new ApiError(403, 'FORBIDDEN', 'No programme report scope.');
+  if (req.assignment.church_id && row.church_id !== req.assignment.church_id) throw new ApiError(403, 'FORBIDDEN', 'Report is outside your congregation.');
+  if (req.assignment.department_id && row.department_id !== req.assignment.department_id) throw new ApiError(403, 'FORBIDDEN', 'Report is outside your department.');
+  if (write && role === 'district-department-leader' && row.church_id) throw new ApiError(403, 'FORBIDDEN', 'Only district programme reports can be edited by this assignment.');
+  if (!write && ['district-pastor', 'district-clerk'].includes(role) && row.status === 'Draft') throw new ApiError(403, 'FORBIDDEN', 'Draft reports are private.');
+}
 const reportSchema=z.object({programmeId:z.string(),month:z.string().regex(/^\d{4}-\d{2}$/),attendance:z.number().int().nonnegative(),summary:z.string(),outcomes:z.string(),challenges:z.string().optional(),nextSteps:z.string()})
 programmesRouter.post('/programme-reports',requireIdempotency,asyncHandler(async(req,res)=>{
   const role=req.assignment?.role
@@ -82,12 +101,14 @@ programmesRouter.post('/programme-reports',requireIdempotency,asyncHandler(async
   const programme=await pool.query('SELECT * FROM programmes WHERE id=$1',[body.programmeId])
   if(!programme.rowCount) throw new ApiError(404,'NOT_FOUND','Programme not found.')
   const p=programme.rows[0]
+  if(role==='local-church-clerk'&&p.church_id!==req.assignment.church_id) throw new ApiError(403,'FORBIDDEN','Programme is outside your congregation.')
   if(role==='local-department-leader'&&(p.church_id!==req.assignment.church_id||p.department_id!==req.assignment.department_id)) throw new ApiError(403,'FORBIDDEN','Programme is outside the active local department.')
   if(role==='district-department-leader'&&(p.scope!=='district'||p.department_id!==req.assignment.department_id)) throw new ApiError(403,'FORBIDDEN','District department leader scope required.')
   const duplicate=await pool.query('SELECT id FROM programme_reports WHERE programme_id=$1',[body.programmeId])
   if(duplicate.rowCount) throw new ApiError(409,'CONFLICT','That programme already has a report.')
   const id=body.programmeId
   const result=await withTransaction(async client=>{
+    await guardIdempotency(client,req)
     const row=await client.query(`INSERT INTO programme_reports (id,programme_id,church_id,department_id,month,attendance,summary,outcomes,challenges,next_steps,status) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'Draft') RETURNING *`,[id,p.id,p.church_id,p.department_id,body.month,body.attendance,body.summary,body.outcomes,body.challenges||null,body.nextSteps])
     await client.query(`INSERT INTO programme_report_history (report_id,action,actor_id,note) VALUES ($1,'Draft created',$2,'')`,[id,req.auth.officerId])
     await completeIdempotent(client,req.auth.officerId,'programme-report-create',req.idempotencyKey,'programme-report',id,201)
@@ -99,14 +120,19 @@ programmesRouter.post('/programme-reports',requireIdempotency,asyncHandler(async
 programmesRouter.get('/programme-reports/:reportId',asyncHandler(async(req,res)=>{
   const result=await pool.query('SELECT * FROM programme_reports WHERE id=$1',[req.params.reportId])
   if(!result.rowCount) throw new ApiError(404,'NOT_FOUND','Programme report not found.')
-  setRevision(res,result.rows[0].revision)
-  res.json({data:result.rows[0]})
+  const row=result.rows[0]
+  reportScope(req,row)
+  if(req.assignment.church_id && row.church_id!==req.assignment.church_id) throw new ApiError(403,'FORBIDDEN','Programme is outside your congregation.')
+  if(req.assignment.department_id && row.department_id!==req.assignment.department_id) throw new ApiError(403,'FORBIDDEN','Programme is outside your department.')
+  setRevision(res,row.revision)
+  res.json({data:row})
 }))
 
 programmesRouter.patch('/programme-reports/:reportId',asyncHandler(async(req,res)=>{
   const body=reportSchema.partial().parse(req.body)
   const current=await pool.query('SELECT * FROM programme_reports WHERE id=$1',[req.params.reportId])
   if(!current.rowCount) throw new ApiError(404,'NOT_FOUND','Programme report not found.')
+  reportScope(req,current.rows[0],true)
   if(!['Draft','Returned'].includes(current.rows[0].status)) throw new ApiError(409,'CONFLICT','Only drafts and returned reports can be edited.')
   requireIfMatch(req,current.rows[0].revision)
   const row=current.rows[0]
@@ -116,8 +142,11 @@ programmesRouter.patch('/programme-reports/:reportId',asyncHandler(async(req,res
 
 programmesRouter.post('/programme-reports/:reportId/submit',requireIdempotency,asyncHandler(async(req,res)=>{
   await withTransaction(async client=>{
+    await guardIdempotency(client,req)
     const report=await client.query('SELECT * FROM programme_reports WHERE id=$1 FOR UPDATE',[req.params.reportId])
     if(!report.rowCount) throw new ApiError(404,'NOT_FOUND','Programme report not found.')
+    reportScope(req,report.rows[0],true)
+    if(!['Draft','Returned'].includes(report.rows[0].status)) throw new ApiError(409,'CONFLICT','Only drafts and returned reports can be submitted.')
     const programme=await client.query('SELECT * FROM programmes WHERE id=$1',[report.rows[0].programme_id])
     if(programme.rows[0].status!=='Completed') throw new ApiError(409,'CONFLICT','The programme must be completed before submission.')
     if(!report.rows[0].summary?.trim()||!report.rows[0].outcomes?.trim()||!report.rows[0].next_steps?.trim()) throw new ApiError(422,'VALIDATION_ERROR','Summary, outcomes and next steps are required.')
@@ -135,8 +164,11 @@ programmesRouter.post('/programme-reports/:reportId/review',requireIdempotency,a
   const body=z.object({outcome:z.enum(['approve','return']),note:z.string().optional()}).parse(req.body)
   if(body.outcome==='return'&&!body.note?.trim()) throw new ApiError(422,'VALIDATION_ERROR','A review note is required.')
   await withTransaction(async client=>{
+    await guardIdempotency(client,req)
     const report=await client.query('SELECT * FROM programme_reports WHERE id=$1 FOR UPDATE',[req.params.reportId])
     if(!report.rowCount) throw new ApiError(404,'NOT_FOUND','Programme report not found.')
+    reportScope(req,report.rows[0])
+    if(role==='district-department-leader' && !report.rows[0].church_id) throw new ApiError(403,'FORBIDDEN','You cannot review your own district report.')
     if(report.rows[0].status!=='Submitted') throw new ApiError(409,'CONFLICT','Only submitted reports can be reviewed.')
     const status=body.outcome==='approve'?'Approved':'Returned'
     await client.query(`UPDATE programme_reports SET status=$1,review_note=$2,revision=revision+1,updated_at=NOW() WHERE id=$3`,[status,body.note?.trim()||null,req.params.reportId])
@@ -159,7 +191,7 @@ programmesRouter.get('/departments/:departmentId/overview',asyncHandler(async(re
   const reportParams=[req.params.departmentId];let reportChurch=''
   if(role==='local-department-leader'){reportParams.push(req.assignment.church_id);reportChurch=` AND church_id=$${reportParams.length}`}
   if(req.query.churchId){reportParams.push(req.query.churchId);reportChurch+=` AND church_id=$${reportParams.length}`}
-  reportParams.push(period||'2026-12')
+  reportParams.push(period||currentPeriod())
   const reports=await pool.query(`SELECT count(*) total,count(*) FILTER (WHERE status='Submitted') submitted,count(*) FILTER (WHERE status='Returned') returned,count(*) FILTER (WHERE status='Approved') approved FROM programme_reports WHERE department_id=$1${reportChurch} AND month=$${reportParams.length}`,reportParams)
   res.json({data:{departmentId:req.params.departmentId,periodId:period||null,programmes:programmes.rows[0],reports:reports.rows[0]}})
 }))
@@ -179,7 +211,7 @@ programmesRouter.get('/departments/:departmentId/attendance-summary',asyncHandle
   if(!['district-department-leader','local-department-leader','district-pastor'].includes(role)) throw new ApiError(403,'FORBIDDEN','Department attendance scope required.')
   if(role==='district-department-leader'&&req.assignment.department_id!==req.params.departmentId) throw new ApiError(403,'FORBIDDEN','Department assignment required.')
   if(role==='local-department-leader'&&(req.assignment.department_id!==req.params.departmentId)) throw new ApiError(403,'FORBIDDEN','Department assignment required.')
-  const period=req.query.periodId||'2026-12'
+  const period=req.query.periodId||currentPeriod()
   const params=[req.params.departmentId,period];let churchFilter=''
   if(role==='local-department-leader'){params.push(req.assignment.church_id);churchFilter=` AND church_id=$${params.length}`}
   if(req.query.churchId){params.push(req.query.churchId);churchFilter+=` AND church_id=$${params.length}`}
@@ -190,6 +222,7 @@ programmesRouter.get('/departments/:departmentId/attendance-summary',asyncHandle
 programmesRouter.get('/programme-reports/:reportId/history',asyncHandler(async(req,res)=>{
   const report=await pool.query('SELECT * FROM programme_reports WHERE id=$1',[req.params.reportId])
   if(!report.rowCount) throw new ApiError(404,'NOT_FOUND','Programme report not found.')
+  reportScope(req,report.rows[0])
   const result=await pool.query(`SELECT h.*,o.name actor_name FROM programme_report_history h LEFT JOIN officers o ON o.id=h.actor_id WHERE h.report_id=$1 ORDER BY h.created_at`,[req.params.reportId])
   res.json({data:result.rows})
 }))

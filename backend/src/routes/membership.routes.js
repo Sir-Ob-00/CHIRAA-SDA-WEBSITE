@@ -1,13 +1,15 @@
+import { currentPeriod, currentQuarter } from '../utils/reporting-period.js'
 import express from 'express'
 import { z } from 'zod'
 import { pool } from '../config/db.js'
-import { authOptional, loadAssignment, requireAuth, requireRole } from '../middleware/auth.js'
+import { authOptional, loadAssignment, requireAuth, requireRole, requireAssignment, registerScopeParameters } from '../middleware/auth.js'
 import { ApiError, asyncHandler } from '../middleware/errors.js'
 import { pagination, listMeta } from '../utils/pagination.js'
 import { setRevision, requireIfMatch } from '../utils/etag.js'
 
 export const membershipRouter = express.Router()
-membershipRouter.use(authOptional, requireAuth, loadAssignment)
+membershipRouter.use(authOptional, requireAuth, loadAssignment, requireAssignment)
+registerScopeParameters(membershipRouter)
 
 function ownChurch(req, churchId) {
   if (req.assignment?.role === 'local-church-clerk' && req.assignment.church_id !== churchId) throw new ApiError(403,'FORBIDDEN','Congregation is outside the active assignment.')
@@ -53,6 +55,7 @@ membershipRouter.patch('/members/:memberId', asyncHandler(async (req,res)=>{
   if(req.assignment?.role==='local-church-clerk') ownChurch(req,current.rows[0].church_id)
   requireIfMatch(req,current.rows[0].revision)
   const body=memberSchema.partial().parse(req.body)
+  if(body.churchId) ownChurch(req,body.churchId)
   const row=current.rows[0]
   const next={church_id:body.churchId||row.church_id,department_id:body.departmentId||row.department_id,name:body.name||row.name,email:body.email||row.email,status:body.status||row.status,joined_on:body.joinedOn||row.joined_on,notes:body.notes||row.notes}
   const result=await pool.query(`UPDATE members SET church_id=$1,department_id=$2,name=$3,email=$4,status=$5,joined_on=$6,notes=$7,revision=revision+1 WHERE id=$8 RETURNING *`,[next.church_id,next.department_id,next.name,next.email,next.status,next.joined_on,next.notes,req.params.memberId])
@@ -114,10 +117,10 @@ membershipRouter.get('/membership-transfers', asyncHandler(async(req,res)=>{
 
 membershipRouter.get('/membership-statistics', asyncHandler(async(req,res)=>{
   if(req.assignment?.role!=='district-clerk') throw new ApiError(403,'FORBIDDEN','District Clerk scope required.')
-  const quarter=req.query.quarter||'2026-Q4'
+  const quarter=req.query.quarter||currentQuarter()
   const q=await pool.query('SELECT starts_on,ends_on FROM reporting_quarters WHERE id=$1',[quarter])
   if(!q.rowCount) throw new ApiError(422,'VALIDATION_ERROR','Invalid quarter.')
-  const congregations=await pool.query("SELECT id,name FROM congregations WHERE district_id='chiraa' AND status='Active'")
+  const congregations=await pool.query("SELECT id,name FROM congregations WHERE district_id=$1 AND status='Active'",[req.assignment.district_id])
   const data=[]
   for(const church of congregations.rows){
     const registered=await pool.query('SELECT count(*) FROM members WHERE church_id=$1 AND (joined_on IS NULL OR joined_on<= $2)',[church.id,q.rows[0].ends_on])

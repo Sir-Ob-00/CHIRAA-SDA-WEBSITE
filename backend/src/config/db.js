@@ -39,7 +39,15 @@ export const pool = new Pool({
   ...(ssl ? { ssl } : {}),
   max: 20,
   idleTimeoutMillis: 30000,
-  connectionTimeoutMillis: 5000,
+  connectionTimeoutMillis: Number(process.env.DB_CONNECT_TIMEOUT_MS) || 30000,
+  keepAlive: true,
+  keepAliveInitialDelayMillis: 10000,
+})
+
+// Remote services may close idle connections while a migration uploads media.
+// pg removes that connection; handling the event lets subsequent queries reconnect.
+pool.on('error', error => {
+  console.error(`An idle database connection closed (${error.code || 'CONNECTION_ERROR'}). The next query will open a new connection.`)
 })
 
 export async function withTransaction(work) {

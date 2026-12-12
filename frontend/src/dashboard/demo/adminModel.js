@@ -3,7 +3,7 @@ import { demoRoles, isDepartmentRole, isLocalRole, roleFor } from './roleConfig'
 export const SAMPLE_DISTRICT_ID = 'chiraa-district'
 export const DUAL_ROLE_OFFICER_ID = 'local-church-clerk:cedar:all'
 export const adminActions = ['congregation.save', 'officer.save', 'assignment.assign', 'assignment.revoke', 'settings.save']
-export const officerName = (state, officer) => state.profileOverrides[officer.id]?.name || officer.name
+export const officerName = (state, officer) => state.profileOverrides?.[officer?.id]?.name || officer?.name || 'Unknown officer'
 
 export function createAdminFixtures(churches, departments, oldOfficers) {
   const replacedOfficer = 'district-department-leader:district:ay'

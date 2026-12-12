@@ -1,3 +1,4 @@
+import { wcmSectionIds, validateWcmContent } from '../utils/wcm-content.js'
 import { wcmSections } from '../../../frontend/src/content/defaults.js'
 import express from 'express'
 import { z } from 'zod'
@@ -14,7 +15,7 @@ import {
 export const wcmRouter = express.Router()
 wcmRouter.use(authOptional, requireAuth, loadAssignment)
 
-const sectionIds = ['home','about','departments','youth','women','men','children','music','sabbath-school','events','sermons','gallery','donate','contact','navbar','footer']
+const sectionIds = wcmSectionIds
 
 wcmRouter.get('/sections', asyncHandler(async (req, res) => {
   res.json({ data: wcmSections.map(section => ({ id: section.id, publicPath: ['navbar', 'footer'].includes(section.id) ? null : section.path })) })
@@ -31,7 +32,8 @@ wcmRouter.get('/sections/:sectionId', asyncHandler(async (req, res) => {
 wcmRouter.put('/sections/:sectionId', asyncHandler(async (req, res) => {
   if (!sectionIds.includes(req.params.sectionId)) throw new ApiError(404, 'NOT_FOUND', 'Unknown WCM section.')
   if (!(await canWriteWcm(req.auth.officerId, req.assignment?.role))) throw new ApiError(403, 'FORBIDDEN', 'The officer cannot edit WCM content.')
-  const value = z.record(z.unknown()).parse(req.body)
+  const value = z.record(z.string(), z.unknown()).parse(req.body)
+  validateWcmContent(value)
   const result = await withTransaction(async client => {
     const current = await client.query('SELECT revision FROM wcm_sections WHERE section_id=$1 FOR UPDATE', [req.params.sectionId])
     if (current.rowCount) requireIfMatch(req, current.rows[0].revision)
@@ -66,6 +68,7 @@ const pageSchema = z.object({
 wcmRouter.post('/pages', asyncHandler(async (req, res) => {
   if (!(await canWriteWcm(req.auth.officerId, req.assignment?.role))) throw new ApiError(403, 'FORBIDDEN', 'The officer cannot create WCM pages.')
   const body = pageSchema.parse(req.body)
+  validateWcmContent(body.page)
   if (body.page.path === '/dashboard' || body.page.path.startsWith('/cdsdac') || body.page.path.startsWith('/api')) throw new ApiError(422,'VALIDATION_ERROR','Reserved frontend path.')
   const created = await withTransaction(async client => {
     const page = await client.query('INSERT INTO wcm_pages (title,path,page) VALUES ($1,$2,$3::jsonb) RETURNING *', [body.page.title,body.page.path,JSON.stringify(body.page)])
@@ -86,6 +89,7 @@ wcmRouter.get('/pages/:pageId', asyncHandler(async (req, res) => {
 wcmRouter.put('/pages/:pageId', asyncHandler(async (req, res) => {
   if (!(await canWriteWcm(req.auth.officerId, req.assignment?.role))) throw new ApiError(403,'FORBIDDEN','The officer cannot edit WCM pages.')
   const body = pageSchema.parse(req.body)
+  validateWcmContent(body.page)
   if (body.page.path === '/dashboard' || body.page.path.startsWith('/cdsdac') || body.page.path.startsWith('/api')) throw new ApiError(422,'VALIDATION_ERROR','Reserved frontend path.')
   const result = await withTransaction(async client => {
     const current = await client.query('SELECT * FROM wcm_pages WHERE id=$1 FOR UPDATE',[req.params.pageId])

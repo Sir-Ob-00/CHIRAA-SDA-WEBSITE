@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
-import { apiData, apiRequest, newIdempotencyKey, queryString } from '../../api/client'
+import { apiRequest, newIdempotencyKey, queryString } from '../../api/client'
 import { useAuth } from '../auth/AuthContext'
 
 /* eslint-disable react-refresh/only-export-components */
@@ -7,6 +7,7 @@ const WorkspaceContext = createContext(null)
 
 const emptyWorkspace = {
   session: {},
+  profileOverrides: {},
   assignment: null,
   districts: [],
   congregations: [],
@@ -44,15 +45,28 @@ function camelize(value) {
   if (!value || typeof value !== 'object') return value
   return Object.fromEntries(Object.entries(value).map(([key, item]) => [
     key.replace(/_([a-z])/g, (_, letter) => letter.toUpperCase()),
-    camelize(item),
+    /^(date|joined_on|start|end|starts_on|ends_on)$/.test(key) && typeof item === 'string' ? item.slice(0, 10) : camelize(item),
   ]))
 }
 
 async function data(path, options) {
-  return camelize(await apiData(path, options))
+  const first = await apiRequest(path, options);
+  if (!Array.isArray(first.data) || !first.meta?.total) return camelize(first.data);
+  const rows = [...first.data];
+  const size = Number(first.meta.pageSize) || rows.length;
+  if (!size) return rows;
+  for (let page = Number(first.meta.page || 1) + 1; rows.length < Number(first.meta.total); page++) {
+    const nextPath = new URL(path, 'http://workspace.local');
+    nextPath.searchParams.set('page', page);
+    nextPath.searchParams.set('pageSize', size);
+    const next = await apiRequest(nextPath.pathname + nextPath.search, options);
+    if (!next.data?.length) break;
+    rows.push(...next.data);
+  }
+  return camelize(rows);
 }
 
-async function loadWorkspace(account, assignment) {
+export async function loadWorkspace(account, assignment) {
   const [districts, congregations, departments, reportingPeriods, reportingQuarters, site, notifications, contentAssignments] = await Promise.all([
     data('/districts'),
     data(`/congregations${queryString({ districtId: assignment.districtId })}`),
@@ -85,7 +99,7 @@ async function loadWorkspace(account, assignment) {
   const activeQuarter = `${activePeriod.slice(0, 4)}-Q${Math.ceil(Number(activePeriod.slice(5, 7)) / 3)}`
   add('dashboard', `/dashboard/overview${queryString({ periodId: activePeriod, quarter: activeQuarter })}`)
   add('programmes', `/programmes${queryString({ districtId: district, churchId: assignment.churchId, departmentId: assignment.departmentId, periodId: activePeriod })}`)
-  if (['system-admin', 'local-church-clerk', 'local-department-leader'].includes(role)) {
+  if (['system-admin', 'district-pastor', 'district-clerk', 'local-church-clerk', 'local-department-leader'].includes(role)) {
     add('reports', `/programme-reports${queryString({ churchId: assignment.churchId, departmentId: assignment.departmentId, periodId: activePeriod })}`)
   }
 
@@ -107,7 +121,7 @@ async function loadWorkspace(account, assignment) {
   }
   if (role === 'district-pastor') {
     add('clerkReports', `/districts/${encodeURIComponent(district)}/pastor-reports${queryString({ quarter: activeQuarter })}`)
-    add('reportingStatus', `/districts/${encodeURIComponent(district)}/reporting-status${queryString({ periodId: activePeriod })}`)
+    add('reportingStatus', `/districts/${encodeURIComponent(district)}/reporting-status${queryString({ periodId: activePeriod, quarter: activeQuarter })}`)
     add('activity', `/districts/${encodeURIComponent(district)}/activity`)
   }
   if (role === 'local-treasurer') {
@@ -174,10 +188,13 @@ async function loadWorkspace(account, assignment) {
     result.clerkReports = pastorReports.clerkReports
     result.treasuryReports = pastorReports.treasuryReports || []
   }
+  result.programmes = result.programmes.map(row => ({ ...row, churchId: row.scope === 'district' ? 'district' : row.churchId }));
+  result.reports = result.reports.map(row => ({ ...row, churchId: row.churchId || 'district' }));
+  result.audit = result.audit.map(row => ({ ...row, at: row.createdAt, actor: row.actorId, summary: row.summary || row.action }));
   return result
 }
 
-async function persist(action, workspace, refresh) {
+export async function persist(action, workspace, refresh) {
   const { session } = workspace
   const idempotent = headers => ({ ...headers, 'Idempotency-Key': newIdempotencyKey() })
   let outcome = true
@@ -341,14 +358,18 @@ async function persist(action, workspace, refresh) {
     case 'congregation.save': {
       const value = action.value
       const payload = { ...value, meetingTimes: typeof value.meetingTimes === 'string' ? value.meetingTimes.split(/\r?\n/).filter(Boolean) : value.meetingTimes }
-      if (value.id) await apiRequest(`/congregations/${encodeURIComponent(value.id)}`, { method: 'PATCH', body: payload, headers: { 'If-Match': `"rev-${value.revision || 1}"` } })
-      else await apiRequest('/congregations', { method: 'POST', body: { ...payload, districtId: session.districtId } })
+      let response;
+      if (value.id) response = await apiRequest(`/congregations/${encodeURIComponent(value.id)}`, { method: 'PATCH', body: payload, headers: { 'If-Match': `"rev-${value.revision || 1}"` } })
+      else response = await apiRequest('/congregations', { method: 'POST', body: { ...payload, districtId: session.districtId || workspace.districts[0]?.id } })
+      outcome = camelize(response.data);
       break
     }
     case 'officer.save': {
       const { id, ...value } = action.value
-      if (id) await apiRequest(`/officers/${encodeURIComponent(id)}`, { method: 'PATCH', body: value, headers: { 'If-Match': `"rev-${action.value.revision || 1}"` } })
-      else await apiRequest('/officers', { method: 'POST', body: value })
+      let response;
+      if (id) response = await apiRequest(`/officers/${encodeURIComponent(id)}`, { method: 'PATCH', body: value, headers: { 'If-Match': `"rev-${action.value.revision || 1}"` } })
+      else response = await apiRequest('/officers', { method: 'POST', body: value })
+      outcome = camelize(response.data);
       break
     }
     case 'assignment.assign':

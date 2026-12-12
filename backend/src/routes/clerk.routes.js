@@ -1,14 +1,16 @@
+import { currentPeriod, currentQuarter } from '../utils/reporting-period.js'
 import express from 'express'
 import { z } from 'zod'
 import { pool, withTransaction } from '../config/db.js'
-import { authOptional, loadAssignment, requireAuth } from '../middleware/auth.js'
+import { authOptional, loadAssignment, requireAuth, requireAssignment, registerScopeParameters } from '../middleware/auth.js'
 import { ApiError, asyncHandler } from '../middleware/errors.js'
 import { pagination, listMeta } from '../utils/pagination.js'
 import { setRevision, requireIfMatch } from '../utils/etag.js'
-import { requireIdempotency, completeIdempotent } from '../middleware/idempotency.js'
+import { requireIdempotency, completeIdempotent, guardIdempotency } from '../middleware/idempotency.js'
 
 export const clerkRouter=express.Router()
-clerkRouter.use(authOptional,requireAuth,loadAssignment)
+clerkRouter.use(authOptional,requireAuth,loadAssignment,requireAssignment)
+registerScopeParameters(clerkRouter)
 
 function figuresSchema(){return z.object({openingMembers:z.number().int().nonnegative(),registeredMembers:z.number().int().nonnegative(),activeMembers:z.number().int().nonnegative(),inactiveMembers:z.number().int().nonnegative(),baptisms:z.number().int().nonnegative(),transfersIn:z.number().int().nonnegative(),transfersOut:z.number().int().nonnegative(),attendanceSessions:z.number().int().nonnegative(),attendanceTotal:z.number().int().nonnegative()}).refine(v=>v.activeMembers+v.inactiveMembers===v.registeredMembers).refine(v=>v.attendanceSessions!==0||v.attendanceTotal===0)}
 
@@ -36,6 +38,7 @@ clerkRouter.post('/clerk-reports',requireIdempotency,asyncHandler(async(req,res)
   if(existing.rowCount) throw new ApiError(409,'CONFLICT','A report already exists for this congregation and quarter.')
   const id=`clerk-${body.churchId}-${body.quarter.toLowerCase()}`
   const result=await withTransaction(async client=>{
+    await guardIdempotency(client,req)
     const row=await client.query(`INSERT INTO clerk_reports (id,church_id,quarter,status,figures,narrative) VALUES ($1,$2,$3,'Draft',$4::jsonb,$5) RETURNING *`,[id,body.churchId,body.quarter,JSON.stringify(body.figures),body.narrative||null])
     await client.query(`INSERT INTO clerk_report_history (report_id,action,actor_id,note) VALUES ($1,'Draft prepared',$2,'')`,[id,req.auth.officerId])
     await completeIdempotent(client,req.auth.officerId,'clerk-report-create',req.idempotencyKey,'clerk-report',id,201)
@@ -79,6 +82,7 @@ clerkRouter.post('/clerk-reports/:reportId/submit',requireIdempotency,asyncHandl
   if(req.assignment?.role!=='local-church-clerk') throw new ApiError(403,'FORBIDDEN','Only a local clerk can submit.')
   const body=z.object({responseNote:z.string().optional()}).parse(req.body||{})
   await withTransaction(async client=>{
+    await guardIdempotency(client,req)
     const result=await client.query('SELECT * FROM clerk_reports WHERE id=$1 FOR UPDATE',[req.params.reportId])
     if(!result.rowCount) throw new ApiError(404,'NOT_FOUND','Clerk report not found.')
     const row=result.rows[0];if(row.church_id!==req.assignment.church_id) throw new ApiError(403,'FORBIDDEN','Report is outside the active congregation.')
@@ -101,6 +105,7 @@ clerkRouter.post('/clerk-reports/:reportId/review',requireIdempotency,asyncHandl
   const body=z.object({outcome:z.enum(['correction','received']),note:z.string().optional()}).parse(req.body)
   if(body.outcome==='correction'&&!body.note?.trim()) throw new ApiError(422,'VALIDATION_ERROR','A correction note is required.',{note:'Required when requesting correction.'})
   await withTransaction(async client=>{
+    await guardIdempotency(client,req)
     const result=await client.query('SELECT * FROM clerk_reports WHERE id=$1 FOR UPDATE',[req.params.reportId])
     if(!result.rowCount) throw new ApiError(404,'NOT_FOUND','Clerk report not found.')
     const row=result.rows[0];if(!['Submitted','Resubmitted'].includes(row.status)) throw new ApiError(409,'CONFLICT','Only submitted or resubmitted reports can be reviewed.')
@@ -158,7 +163,7 @@ clerkRouter.get('/congregations/:churchId/clerk-figures', asyncHandler(async (re
   const role=req.assignment?.role
   if(!['local-church-clerk','district-clerk','district-pastor'].includes(role)) throw new ApiError(403,'FORBIDDEN','No clerk figure scope.')
   if(role==='local-church-clerk'&&req.assignment.church_id!==req.params.churchId) throw new ApiError(403,'FORBIDDEN','Congregation is outside the active assignment.')
-  const quarter=req.query.quarter||'2026-Q4'
+  const quarter=req.query.quarter||currentQuarter()
   const q=await pool.query('SELECT starts_on,ends_on FROM reporting_quarters WHERE id=$1',[quarter])
   if(!q.rowCount) throw new ApiError(422,'VALIDATION_ERROR','Invalid quarter.')
   const members=await pool.query("SELECT count(*) total,count(*) FILTER (WHERE status='Active') active,count(*) FILTER (WHERE status='Inactive') inactive FROM members WHERE church_id=$1 AND (joined_on IS NULL OR joined_on<= $2)",[req.params.churchId,q.rows[0].ends_on])

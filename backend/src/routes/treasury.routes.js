@@ -1,15 +1,16 @@
 import express from 'express'
 import { z } from 'zod'
 import { pool, withTransaction } from '../config/db.js'
-import { authOptional, loadAssignment, requireAuth } from '../middleware/auth.js'
+import { authOptional, loadAssignment, requireAuth, requireAssignment, registerScopeParameters } from '../middleware/auth.js'
 import { ApiError, asyncHandler } from '../middleware/errors.js'
 import { pagination, listMeta } from '../utils/pagination.js'
 import { decimalToMinor, minorToDecimal } from '../utils/money.js'
 import { setRevision, requireIfMatch } from '../utils/etag.js'
-import { requireIdempotency, completeIdempotent } from '../middleware/idempotency.js'
+import { requireIdempotency, completeIdempotent, guardIdempotency } from '../middleware/idempotency.js'
 
 export const treasuryRouter=express.Router()
-treasuryRouter.use(authOptional,requireAuth,loadAssignment)
+treasuryRouter.use(authOptional,requireAuth,loadAssignment,requireAssignment)
+registerScopeParameters(treasuryRouter)
 
 async function liveFigures(churchId,periodId){
   const entries=await pool.query('SELECT kind,amount_minor FROM treasury_entries WHERE church_id=$1 AND to_char(date,$$YYYY-MM$$)=$2',[churchId,periodId])
@@ -42,6 +43,7 @@ treasuryRouter.post('/treasury/entries',requireIdempotency,asyncHandler(async(re
   try{minor=typeof body.amount==='number'?decimalToMinor(body.amount.toFixed(2)):decimalToMinor(body.amount)}catch(error){throw new ApiError(422,'VALIDATION_ERROR',error.message)}
   if(minor<=0) throw new ApiError(422,'VALIDATION_ERROR','Amount must be positive.')
   const result=await withTransaction(async client=>{
+    await guardIdempotency(client,req)
     const row=await client.query(`INSERT INTO treasury_entries (church_id,kind,category,amount_minor,currency,date,reference,giver,note) VALUES ($1,$2,$3,$4,'GHS',$5,$6,$7,$8) RETURNING *`,[body.churchId,body.kind,body.category,minor,body.date,body.reference||null,body.kind==='Receipt'?body.giver.trim():null,body.note||null])
     await completeIdempotent(client,req.auth.officerId,'treasury-entry',req.idempotencyKey,'treasury-entry',row.rows[0].id,201)
     return row.rows[0]
@@ -94,6 +96,7 @@ treasuryRouter.post('/treasury/reports',requireIdempotency,asyncHandler(async(re
   const figures=await liveFigures(body.churchId,body.periodId)
   const id=`treasury-${body.churchId}-${body.periodId}`
   const result=await withTransaction(async client=>{
+    await guardIdempotency(client,req)
     const row=await client.query(`INSERT INTO treasury_reports (id,church_id,period_id,status,figures,summary) VALUES ($1,$2,$3,'Draft',$4::jsonb,$5) RETURNING *`,[id,body.churchId,body.periodId,JSON.stringify(figures),body.summary])
     await client.query(`INSERT INTO treasury_report_history (report_id,action,actor_id,note) VALUES ($1,'Draft prepared',$2,'')`,[id,req.auth.officerId])
     await completeIdempotent(client,req.auth.officerId,'treasury-report-create',req.idempotencyKey,'treasury-report',id,201)
@@ -138,6 +141,7 @@ treasuryRouter.post('/treasury/reports/:reportId/submit',requireIdempotency,asyn
   if(req.assignment?.role!=='local-treasurer') throw new ApiError(403,'FORBIDDEN','Only a local treasurer can submit.')
   const body=z.object({responseNote:z.string().optional()}).parse(req.body||{})
   await withTransaction(async client=>{
+    await guardIdempotency(client,req)
     const result=await client.query('SELECT * FROM treasury_reports WHERE id=$1 FOR UPDATE',[req.params.reportId])
     if(!result.rowCount) throw new ApiError(404,'NOT_FOUND','Treasury report not found.')
     const row=result.rows[0];if(row.church_id!==req.assignment.church_id) throw new ApiError(403,'FORBIDDEN','Report is outside the active congregation.')
@@ -160,6 +164,7 @@ treasuryRouter.post('/treasury/reports/:reportId/review',requireIdempotency,asyn
   const body=z.object({outcome:z.enum(['correction','received']),note:z.string().optional()}).parse(req.body)
   if(body.outcome==='correction'&&!body.note?.trim()) throw new ApiError(422,'VALIDATION_ERROR','A correction note is required.')
   await withTransaction(async client=>{
+    await guardIdempotency(client,req)
     const result=await client.query('SELECT * FROM treasury_reports WHERE id=$1 FOR UPDATE',[req.params.reportId])
     if(!result.rowCount) throw new ApiError(404,'NOT_FOUND','Treasury report not found.')
     const row=result.rows[0];if(!['Submitted','Resubmitted'].includes(row.status)) throw new ApiError(409,'CONFLICT','Only submitted or resubmitted reports can be reviewed.')
@@ -247,6 +252,7 @@ treasuryRouter.post('/finance/entries',requireIdempotency,asyncHandler(async(req
   try{minor=typeof body.amount==='number'?decimalToMinor(body.amount.toFixed(2)):decimalToMinor(body.amount)}catch(error){throw new ApiError(422,'VALIDATION_ERROR',error.message)}
   if(minor<=0) throw new ApiError(422,'VALIDATION_ERROR','Amount must be positive.')
   const result=await withTransaction(async client=>{
+    await guardIdempotency(client,req)
     const row=await client.query(`INSERT INTO finance_entries (church_id,kind,category,amount_minor,date,note) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`,[body.churchId,body.kind,body.category,minor,body.date,body.note||null])
     await completeIdempotent(client,req.auth.officerId,'finance-entry',req.idempotencyKey,'finance-entry',row.rows[0].id,201)
     return row.rows[0]

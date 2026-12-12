@@ -47,7 +47,7 @@ directoryRouter.get('/congregations/:churchId', asyncHandler(async (req, res) =>
 }))
 
 directoryRouter.post('/congregations', requireRole('system-admin'), asyncHandler(async (req, res) => {
-  const body = z.object({ name:z.string().min(1), code:z.string().optional(), districtId:z.string(), location:z.string().optional(), address:z.string().optional(), email:z.string().email().optional(), meetingTimes:z.array(z.string()).default([]), status:z.enum(['Active','Inactive']).default('Active'), notes:z.string().optional() }).parse(req.body)
+  const body = z.object({ name:z.string().min(1), code:z.string().optional(), districtId:z.string(), location:z.string().optional(), address:z.string().optional(), email:z.union([z.string().email(),z.literal('')]).optional(), meetingTimes:z.array(z.string()).default([]), status:z.enum(['Active','Inactive']).default('Active'), notes:z.string().optional() }).parse(req.body)
   const result = await pool.query(`INSERT INTO congregations (id,district_id,name,code,location,address,email,meeting_times,status,notes) VALUES (gen_random_uuid()::text,$1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9) RETURNING *`, [body.districtId,body.name,body.code||null,body.location||null,body.address||null,body.email||null,JSON.stringify(body.meetingTimes),body.status,body.notes||null])
   res.status(201).set('Location', `/api/v1/congregations/${result.rows[0].id}`).json({ data: result.rows[0] })
 }))
@@ -56,7 +56,7 @@ directoryRouter.patch('/congregations/:churchId', requireRole('system-admin'), a
   const result = await pool.query('SELECT * FROM congregations WHERE id=$1', [req.params.churchId])
   if (!result.rowCount) throw new ApiError(404, 'NOT_FOUND', 'Congregation not found.')
   requireIfMatch(req, result.rows[0].revision)
-  const body = z.object({ name:z.string().min(1).optional(), code:z.string().optional(), location:z.string().optional(), address:z.string().optional(), email:z.string().email().optional(), meetingTimes:z.array(z.string()).optional(), status:z.enum(['Active','Inactive']).optional(), notes:z.string().optional() }).parse(req.body)
+  const body = z.object({ name:z.string().min(1).optional(), code:z.string().optional(), location:z.string().optional(), address:z.string().optional(), email:z.union([z.string().email(),z.literal('')]).optional(), meetingTimes:z.array(z.string()).optional(), status:z.enum(['Active','Inactive']).optional(), notes:z.string().optional() }).parse(req.body)
   const current = result.rows[0]
   const next = { name:body.name||current.name, code:body.code||current.code, location:body.location||current.location, address:body.address||current.address, email:body.email||current.email, meeting_times:body.meetingTimes?JSON.stringify(body.meetingTimes):current.meeting_times, status:body.status||current.status, notes:body.notes||current.notes }
   const updated = await pool.query(`UPDATE congregations SET name=$1,code=$2,location=$3,address=$4,email=$5,meeting_times=$6::jsonb,status=$7,notes=$8,revision=revision+1 WHERE id=$9 RETURNING *`, [next.name,next.code,next.location,next.address,next.email,next.meeting_times,next.status,next.notes,req.params.churchId])

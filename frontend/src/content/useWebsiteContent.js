@@ -21,6 +21,9 @@ export function refreshWebsiteContent(force = false) {
   setRemoteContentStatus('loading')
   pendingLoad = apiData('/public/website-content')
     .then(data => {
+      if (!data || !data.sections || typeof data.sections !== 'object' || Array.isArray(data.sections)) {
+        throw new Error('The server returned invalid website content.');
+      }
       setContentFromApi(data)
       loadedAt = Date.now()
       setRemoteContentStatus('loaded')

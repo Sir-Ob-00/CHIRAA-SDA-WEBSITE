@@ -1,3 +1,4 @@
+import ContentAvailability from '../components/ContentAvailability';
 import { useWebsiteContent } from '../../content/useWebsiteContent';
 import HeroSection from './Home/HeroSection';
 import EventTitlesSlider from './Home/EventTitlesSlider';
@@ -15,16 +16,16 @@ export default function Home() {
 
   return (
     <div className="min-h-screen">
-      <HeroSection content={content.hero} />
-      <EventTitlesSlider content={content} />
-      <PastorWelcomeSection content={content} />
-      <UpcomingEventsSection content={content} />
-      <FeaturedSermonSection content={content} />
-      <DailyVerseSection content={content} />
-      <MinistriesSection content={content} />
-      <GalleryPreviewSection content={content} />
-      <WorshipSection content={content} />
-      <GivingSection content={content} />
+      <ContentAvailability section="home" field="hero"><HeroSection content={content.hero} /></ContentAvailability>
+      <ContentAvailability section="home" field="upcomingEvents"><EventTitlesSlider content={content} /></ContentAvailability>
+      <ContentAvailability section="home" field="pastorWelcome"><PastorWelcomeSection content={content} /></ContentAvailability>
+      <ContentAvailability section="home" field="upcomingEvents"><UpcomingEventsSection content={content} /></ContentAvailability>
+      <ContentAvailability section="home" field="featuredSermon"><FeaturedSermonSection content={content} /></ContentAvailability>
+      <ContentAvailability section="home" field="verse"><DailyVerseSection content={content} /></ContentAvailability>
+      <ContentAvailability section="home" field="ministries"><MinistriesSection content={content} /></ContentAvailability>
+      <ContentAvailability section="home" field="gallery"><GalleryPreviewSection content={content} /></ContentAvailability>
+      <ContentAvailability section="home" field="worship"><WorshipSection content={content} /></ContentAvailability>
+      <ContentAvailability section="home" field="giving"><GivingSection content={content} /></ContentAvailability>
     </div>
   );
 }

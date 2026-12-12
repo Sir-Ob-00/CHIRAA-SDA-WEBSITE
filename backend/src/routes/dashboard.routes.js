@@ -1,10 +1,12 @@
+import { currentPeriod, currentQuarter } from '../utils/reporting-period.js'
 import express from 'express'
 import { pool } from '../config/db.js'
-import { authOptional, loadAssignment, requireAuth } from '../middleware/auth.js'
+import { authOptional, loadAssignment, requireAuth, requireAssignment, registerScopeParameters } from '../middleware/auth.js'
 import { ApiError, asyncHandler } from '../middleware/errors.js'
 
 export const dashboardRouter=express.Router()
-dashboardRouter.use(authOptional,requireAuth,loadAssignment)
+dashboardRouter.use(authOptional,requireAuth,loadAssignment,requireAssignment)
+registerScopeParameters(dashboardRouter)
 
 dashboardRouter.get('/dashboard/overview',asyncHandler(async(req,res)=>{
   const role=req.assignment?.role
@@ -16,16 +18,20 @@ dashboardRouter.get('/dashboard/overview',asyncHandler(async(req,res)=>{
     cards.members=Number(member.rows[0].count)
   }
   if(role==='district-clerk'){
-    const congregations=await pool.query("SELECT count(*) FROM congregations WHERE district_id='chiraa'")
+    const congregations=await pool.query('SELECT count(*) FROM congregations WHERE district_id=$1',[req.assignment.district_id])
     cards.congregations=Number(congregations.rows[0].count)
   }
   if(role==='local-treasurer'||role==='district-treasury'){
     const where=role==='local-treasurer'?`WHERE church_id=$1 AND to_char(date,$$YYYY-MM$$)=$2`:'WHERE to_char(date,$$YYYY-MM$$)=$1'
-    const params=role==='local-treasurer'?[req.assignment.church_id,periodId||'2026-12']:[periodId||'2026-12']
+    const params=role==='local-treasurer'?[req.assignment.church_id,periodId||currentPeriod()]:[periodId||currentPeriod()]
     const result=await pool.query(`SELECT coalesce(sum(amount_minor) FILTER (WHERE kind='Receipt'),0) receipts,coalesce(sum(amount_minor) FILTER (WHERE kind='Expense'),0) expenses FROM treasury_entries ${where}`,params)
     cards.receiptsMinor=Number(result.rows[0].receipts);cards.expensesMinor=Number(result.rows[0].expenses)
   }
-  const programmes=await pool.query("SELECT count(*) FROM programmes")
+  const filters=[];const programmeParams=[];
+  if(req.assignment.district_id){programmeParams.push(req.assignment.district_id);filters.push(`district_id=$${programmeParams.length}`)}
+  if(req.assignment.church_id){programmeParams.push(req.assignment.church_id);filters.push(`church_id=$${programmeParams.length}`)}
+  if(req.assignment.department_id){programmeParams.push(req.assignment.department_id);filters.push(`department_id=$${programmeParams.length}`)}
+  const programmes=await pool.query(`SELECT count(*) FROM programmes${filters.length?' WHERE '+filters.join(' AND '):''}`,programmeParams)
   cards.programmes=Number(programmes.rows[0].count)
   res.json({data:{role,scope:req.assignment?.church_id||req.assignment?.department_id||'district',periodId:periodId||null,quarter:quarter||null,cards}})
 }))
@@ -48,7 +54,7 @@ dashboardRouter.get('/congregations/:churchId/summary',asyncHandler(async(req,re
   if(req.assignment?.church_id&&req.assignment.church_id!==req.params.churchId) throw new ApiError(403,'FORBIDDEN','Congregation is outside the active assignment.')
   const period=req.query.periodId
   const members=await pool.query('SELECT count(*) total,count(*) FILTER (WHERE status=$$Active$$) active FROM members WHERE church_id=$1',[req.params.churchId])
-  const attendance=await pool.query("SELECT coalesce(sum(adults+children+visitors),0) visits FROM attendance_records WHERE church_id=$1 AND to_char(date,$$YYYY-MM$$)=$2",[req.params.churchId,period||'2026-12'])
+  const attendance=await pool.query("SELECT coalesce(sum(adults+children+visitors),0) visits FROM attendance_records WHERE church_id=$1 AND to_char(date,$$YYYY-MM$$)=$2",[req.params.churchId,period||currentPeriod()])
   res.json({data:{membership:{registered:Number(members.rows[0].total),active:Number(members.rows[0].active),source:'live'},attendance:{visits:Number(attendance.rows[0].visits),source:'live'},periodId:period||null}})
 }))
 
@@ -59,6 +65,8 @@ dashboardRouter.get('/calendar',asyncHandler(async(req,res)=>{
   if(req.query.departmentId){params.push(req.query.departmentId);filters.push(`department_id=$${params.length}`)}
   if(req.query.status){params.push(req.query.status);filters.push(`status=$${params.length}`)}
   if(req.query.scope){params.push(req.query.scope);filters.push(`scope=$${params.length}`)}
+  if(req.assignment.church_id){params.push(req.assignment.church_id);filters.push(`church_id=$${params.length}`)}
+  if(req.assignment.department_id){params.push(req.assignment.department_id);filters.push(`department_id=$${params.length}`)}
   const where=filters.length?`WHERE ${filters.join(' AND ')}`:''
   const result=await pool.query(`SELECT * FROM programmes ${where} ORDER BY date`,params)
   res.json({data:result.rows,meta:{timezone:'Africa/Accra'}})

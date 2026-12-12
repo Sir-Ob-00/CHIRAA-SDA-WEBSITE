@@ -100,7 +100,8 @@ async function verifyMigration() {
   if (remainingLocal.size) throw new Error(`Verification found ${remainingLocal.size} local image reference(s) still in WCM content.`)
 
   const localImageFiles = await listFiles(imagesDirectory)
-  const expectedPaths = new Set(localImageFiles.map(file => `/${path.join('images', file).split(path.sep).join('/')}`))
+  const mappedImages = (await import(pathToFileURL(staticImageMapPath))).default
+  const expectedPaths = new Set([...Object.keys(mappedImages), ...localImageFiles.map(file => `/${path.join('images', file).split(path.sep).join('/')}`)])
   const staticAssets = await pool.query(
     `SELECT source_path,secure_url,delivery_type
      FROM media_assets
@@ -121,6 +122,7 @@ async function verifyMigration() {
   console.log(`Verified ${assets.rowCount} Cloudinary asset(s), WCM references and ${staticUrls.size} website image mappings. Local files were retained.`)
 }
 
+try {
 const [sections, pages, localImageFiles, localLogoFiles] = await Promise.all([
   pool.query('SELECT section_id,value,revision FROM wcm_sections ORDER BY section_id'),
   pool.query('SELECT id,page,revision FROM wcm_pages ORDER BY id'),
@@ -130,7 +132,6 @@ const [sections, pages, localImageFiles, localLogoFiles] = await Promise.all([
 
 if (verify) {
   await verifyMigration()
-  await pool.end()
 } else {
   const targets = [
     ...sections.rows.map(row => ({ type: 'wcm_section', id: row.section_id, revision: row.revision, value: row.value })),
@@ -199,8 +200,7 @@ if (verify) {
   for (const externalUrl of external) console.log(`External image link: ${externalUrl}`)
   if (!apply) {
     console.log('Dry run only. Re-run with --apply --confirm-development to upload saved WCM references and all images under frontend/public/images.')
-    await pool.end()
-  } else {
+    } else {
     if (!confirmedDevelopment) throw new Error('Refusing to update content until the target development database is explicitly confirmed.')
     if (!cloudinaryConfigured) throw new Error('Cloudinary is not configured; no image migration was applied.')
     for (const [reference] of references) {
@@ -331,6 +331,15 @@ if (verify) {
        ON CONFLICT (name) DO UPDATE SET completed_at=EXCLUDED.completed_at`,
     )
     console.log(`Migrated ${replacements.size} saved WCM image(s) and ${Object.keys(staticImageUrls).length} website image(s). Local files were not removed.`)
-    await pool.end()
-  }
+    }
+}
+
+} catch (error) {
+  const connectionFailure = /connection|timeout|ECONN|ENOTFOUND|EHOST|ENET/i.test(`${error.message} ${error.code || ''}`);
+  console.error(connectionFailure
+    ? 'Database connection failed. Check that the database service is running, DATABASE_URL and DB_CA_PATH are correct, and your network can reach the database. You can increase DB_CONNECT_TIMEOUT_MS (default: 30000).'
+    : `Media migration failed: ${error.message}`);
+  process.exitCode = 1;
+} finally {
+  await pool.end();
 }

@@ -1,3 +1,4 @@
+import { resolveStaticImage } from '../../../content/staticImages';
 import { useEffect, useState } from 'react';
 import { Pause, Play } from 'lucide-react';
 
@@ -24,7 +25,7 @@ export default function YouthHero({ content, slides = content.heroSlides || yout
         <div className="grid">
           {slides.map((slide, index) => (
             <div key={slide.src} aria-hidden={index !== active} className={`col-start-1 row-start-1 transition-opacity duration-1000 motion-reduce:transition-none ${index === active ? 'opacity-100' : 'opacity-0'}`}>
-              <img src={slide.src} alt={slide.alt} fetchPriority={index === 0 ? 'high' : 'auto'} className="aspect-[4/3] max-h-[70svh] w-full object-cover object-top sm:aspect-[16/9] lg:aspect-[2/1]" />
+              <img src={resolveStaticImage(slide.src)} alt={slide.alt} fetchPriority={index === 0 ? 'high' : 'auto'} className="aspect-[4/3] max-h-[70svh] w-full object-cover object-top sm:aspect-[16/9] lg:aspect-[2/1]" />
             </div>
           ))}
         </div>
@@ -34,7 +35,7 @@ export default function YouthHero({ content, slides = content.heroSlides || yout
         </div>
       </div>
       <div className="mx-auto flex max-w-7xl items-start gap-5 px-5 py-8 sm:px-8 sm:py-10">
-        <img src={logo} alt={`${content.title} logo`} className="h-16 w-16 shrink-0 rounded-xl bg-white p-2 object-contain sm:h-20 sm:w-20" />
+        <img src={resolveStaticImage(logo)} alt={`${content.title} logo`} className="h-16 w-16 shrink-0 rounded-xl bg-white p-2 object-contain sm:h-20 sm:w-20" />
         <div>
           <h1 className="font-title text-3xl sm:text-5xl">{content.title}</h1>
           <p className="mt-4 max-w-3xl font-body leading-7 text-blue-50">{content.intro}</p>

@@ -1,3 +1,5 @@
+import { useLocation } from 'react-router-dom';
+import ContentAvailability, { ContentUnavailable } from './components/ContentAvailability';
 import Navbar from './components/layout/Navbar';
 import Footer from './components/layout/Footer';
 import AppRoutes from './routes/AppRoutes';
@@ -5,15 +7,20 @@ import ScrollToTop from './components/layout/ScrollToTop';
 import { useWebsiteContentStatus } from '../content/useWebsiteContent';
 
 function App() {
-  const { status, error } = useWebsiteContentStatus()
+  const { status } = useWebsiteContentStatus()
+  const { pathname } = useLocation();
+  const parts = pathname.split('/').filter(Boolean);
+  const section = parts[0] === 'departments' && parts[1]
+    ? (parts[1] === 'pathfinder' ? 'youth' : parts[1]) : parts[0] || 'home';
+  const managed = ['home', 'about', 'departments', 'youth', 'women', 'men', 'children', 'sabbath-school', 'music', 'events', 'sermons', 'gallery', 'contact', 'donate'].includes(section);
   return (
     <>
       <ScrollToTop />
-      {status === 'error' && <p role="alert" className="bg-red-50 px-4 py-2 text-center text-sm text-red-800">Website content could not be loaded from the server. {error}</p>}
+      {status === 'error' && <ContentUnavailable />}
       <div className="min-h-screen flex flex-col">
         <Navbar />
         <main className="flex-grow">
-          <AppRoutes />
+          {managed ? <ContentAvailability section={section}><AppRoutes /></ContentAvailability> : <AppRoutes />}
         </main>
         <Footer />
       </div>

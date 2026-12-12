@@ -10,6 +10,10 @@ try {
   const schema = await server.ssrLoadModule('/src/content/pageSchema.js')
   const imageResolver = await server.ssrLoadModule('/src/content/staticImages.js')
   const staticImageMap = await server.ssrLoadModule('/src/content/static-images.generated.js')
+  const asset = 'asset:11111111-1111-4111-8111-111111111111'
+  assert.equal(store.isContentUrl(asset), true)
+  assert.equal(store.isContentUrl('asset:invalid'), false)
+  assert.equal(store.normalizeContent({ image: asset }, { image: '' }).image, asset)
   const records = new Map()
   const browser = new EventTarget()
   browser.localStorage = {
@@ -31,7 +35,7 @@ try {
     draft.sections[0].description = 'Updated mission'
     assert.deepEqual(store.normalizeContent(draft, defaultContent[id]), draft)
   }
-  assert.equal(Object.keys(staticImageMap.default).length, 12, 'Every image in frontend/public/images has a Cloudinary URL')
+  assert.ok(Object.keys(staticImageMap.default).length >= 38, 'Migrated website images retain their Cloudinary mappings')
   assert.ok(Object.values(staticImageMap.default).every(url => url.startsWith('https://res.cloudinary.com/')))
   assert.equal(imageResolver.resolveStaticImage('/images/1.jpg?width=320'), `${staticImageMap.default['/images/1.jpg']}?width=320`)
   assert.deepEqual(store.getContent(), defaultContent)

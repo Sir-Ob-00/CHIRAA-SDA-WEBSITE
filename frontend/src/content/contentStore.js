@@ -7,13 +7,14 @@ const CONTENT_EVENT = 'chiraa:content-changed'
 let cachedRaw
 let cachedContent = defaultContent
 let remoteContent = null
-let remoteContentStatus = { status: 'loading', error: '' }
+let remoteContentStatus = { status: 'loading', error: '', published: null }
 
 export function isContentUrl(value) {
   const text = value.trim()
   return !text || (!(Array.from(text).some(character => character.charCodeAt(0) < 32) || text.includes('\\')) && (
     (text.startsWith('/') && !text.startsWith('//')) ||
-    /^(https?:\/\/|mailto:|tel:|#)/i.test(text)
+    /^(https?:\/\/|mailto:|tel:|#)/i.test(text) ||
+    /^asset:[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(text)
   ))
 }
 
@@ -79,6 +80,7 @@ export function getContent() {
 }
 
 export function setContentFromApi(data) {
+  remoteContentStatus = { ...remoteContentStatus, published: data?.sections || {} };
   const pages = Array.isArray(data?.customPages) ? data.customPages : []
   const content = resolveStaticImages(normalize({
     ...(data?.sections || {}),
@@ -112,7 +114,7 @@ export function getRemoteContentStatus() {
 }
 
 export function setRemoteContentStatus(status, error = '') {
-  remoteContentStatus = { status, error }
+  remoteContentStatus = { ...remoteContentStatus, status, error }
   if (typeof window !== 'undefined') window.dispatchEvent(new Event(CONTENT_EVENT))
 }
 

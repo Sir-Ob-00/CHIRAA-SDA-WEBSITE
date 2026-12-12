@@ -24,6 +24,7 @@ export const authOptional = asyncHandler(async (req, res, next) => {
 })
 
 export function requireAuth(req, res, next) {
+  if (req.auth?.officer?.officer_status && req.auth.officer.officer_status !== 'Active') throw new ApiError(403, 'FORBIDDEN', 'This account is suspended.')
   if (!req.auth) throw new ApiError(401, 'UNAUTHENTICATED', 'Missing or expired authenticated session.')
   next()
 }
@@ -51,4 +52,24 @@ export function requireRole(...roles) {
       next()
     })
   }
+}
+
+export function requireAssignment(req, res, next) {
+  if (!req.assignment) throw new ApiError(403, 'FORBIDDEN', 'Select an active role assignment.');
+  next();
+}
+
+export function registerScopeParameters(router) {
+  router.param('districtId', (req, res, next, id) => {
+    if (req.assignment?.district_id && req.assignment.role !== 'system-admin' && req.assignment.district_id !== id) {
+      return next(new ApiError(403, 'FORBIDDEN', 'District is outside your active assignment.'));
+    }
+    next();
+  });
+  router.param('churchId', (req, res, next, id) => {
+    if (req.assignment?.church_id && req.assignment.church_id !== id) {
+      return next(new ApiError(403, 'FORBIDDEN', 'Congregation is outside your active assignment.'));
+    }
+    next();
+  });
 }

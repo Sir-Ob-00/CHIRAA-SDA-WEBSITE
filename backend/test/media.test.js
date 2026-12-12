@@ -1,6 +1,5 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import fs from 'node:fs/promises'
 import { getWcmAssetIds } from '../src/utils/wcm-media.js'
 import { validateImageBuffer } from '../src/utils/image-validation.js'
 import { createMediaDeliveryToken, verifyMediaDeliveryToken } from '../src/utils/media-delivery-token.js'
@@ -19,9 +18,9 @@ test('malformed asset references are rejected', () => {
 })
 
 test('image validation checks file signature, declared MIME and byte limit', async () => {
-  const image = await fs.readFile(new URL('../../frontend/public/images/1.jpg', import.meta.url))
-  assert.equal((await validateImageBuffer(image, 'image/jpeg')).ext, 'jpg')
-  await assert.rejects(validateImageBuffer(image, 'image/png'), { status: 422 })
+  const image = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl6sp8AAAAASUVORK5CYII=', 'base64')
+  assert.equal((await validateImageBuffer(image, 'image/png')).ext, 'png')
+  await assert.rejects(validateImageBuffer(image, 'image/jpeg'), { status: 422 })
   await assert.rejects(validateImageBuffer(Buffer.alloc(8 * 1024 * 1024 + 1), 'image/png'), { status: 413 })
 })
 

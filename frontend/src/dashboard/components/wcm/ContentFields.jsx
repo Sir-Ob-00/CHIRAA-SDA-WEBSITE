@@ -1,10 +1,11 @@
+import staticImages from '../../../content/static-images.generated.js'
 import { useEffect, useId, useState } from 'react'
 import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react'
 import { arrayTemplate, isUrlField } from '../../../content/contentStore'
 import { resolveStaticImage } from '../../../content/staticImages'
 import { apiData, apiUrl, uploadMedia } from '../../../api/client'
 
-const media = Object.keys(import.meta.glob('/public/images/**/*', { eager: true, query: '?url', import: 'default' })).map(path => path.replace('/public', ''))
+const media = Object.keys(staticImages)
 
 
 function labelFor(key) {

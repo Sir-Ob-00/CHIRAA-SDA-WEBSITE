@@ -31,19 +31,19 @@ adminRouter.get('/officers/:officerId',requireRole('system-admin'),asyncHandler(
 }))
 
 adminRouter.post('/officers',requireRole('system-admin'),asyncHandler(async(req,res)=>{
-  const body=z.object({name:z.string().min(1),email:z.string().email(),congregationId:z.string().optional(),status:z.enum(['Active','Suspended']).default('Active'),notes:z.string().optional(),password:z.string().min(8).optional()}).parse(req.body)
-  const password=await bcrypt.hash(body.password||'Demo1234!',12)
+  const body=z.object({name:z.string().min(1),email:z.string().email(),congregationId:z.string().optional(),status:z.enum(['Active','Suspended']).default('Active'),notes:z.string().optional(),password:z.string().min(12)}).parse(req.body)
+  const password=await bcrypt.hash(body.password,12)
   const result=await pool.query(`INSERT INTO officers (name,email,password_hash,congregation_id,status,notes) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id,name,email,status,notes,revision,congregation_id`,[body.name,body.email,password,body.congregationId||null,body.status,body.notes||null])
   res.status(201).set('Location',`/api/v1/officers/${result.rows[0].id}`).json({data:result.rows[0]})
 }))
 
 adminRouter.patch('/officers/:officerId',requireRole('system-admin'),asyncHandler(async(req,res)=>{
-  const body=z.object({name:z.string().min(1).optional(),congregationId:z.string().optional(),status:z.enum(['Active','Suspended']).optional(),notes:z.string().optional()}).parse(req.body)
+  const body=z.object({name:z.string().min(1).optional(),email:z.string().email().optional(),congregationId:z.string().optional(),status:z.enum(['Active','Suspended']).optional(),notes:z.string().optional()}).parse(req.body)
   const current=await pool.query('SELECT * FROM officers WHERE id=$1',[req.params.officerId])
   if(!current.rowCount) throw new ApiError(404,'NOT_FOUND','Officer not found.')
   requireIfMatch(req,current.rows[0].revision)
   const row=current.rows[0]
-  const result=await pool.query(`UPDATE officers SET name=$1,congregation_id=$2,status=$3,notes=$4,revision=revision+1 WHERE id=$5 RETURNING id,name,email,status,notes,revision,congregation_id`,[body.name||row.name,body.congregationId||row.congregation_id,body.status||row.status,body.notes||row.notes,req.params.officerId])
+  const result=await pool.query(`UPDATE officers SET name=$1,congregation_id=$2,status=$3,notes=$4,email=$6,revision=revision+1 WHERE id=$5 RETURNING id,name,email,status,notes,revision,congregation_id`,[body.name??row.name,body.congregationId===undefined?row.congregation_id:body.congregationId||null,body.status??row.status,body.notes??row.notes,req.params.officerId,body.email??row.email])
   setRevision(res,result.rows[0].revision)
   res.json({data:result.rows[0]})
 }))
@@ -60,6 +60,8 @@ adminRouter.post('/role-assignments',requireRole('system-admin'),asyncHandler(as
   const body=z.object({officerId:z.string(),role:z.enum(['system-admin','district-pastor','district-clerk','local-church-clerk','district-treasury','local-treasurer','district-department-leader','local-department-leader']),districtId:z.string().optional(),churchId:z.string().optional(),departmentId:z.string().optional()}).parse(req.body)
   const local=['local-church-clerk','local-treasurer','local-department-leader'].includes(body.role)
   const department=['district-department-leader','local-department-leader'].includes(body.role)
+  if(!local) body.churchId=undefined
+  if(!department) body.departmentId=undefined
   if(local&&!body.churchId) throw new ApiError(422,'VALIDATION_ERROR','Local role requires churchId.')
   if(department&&!body.departmentId) throw new ApiError(422,'VALIDATION_ERROR','Department role requires departmentId.')
   const district=body.districtId||'chiraa'
