@@ -18,9 +18,10 @@
     "test:pastor": "node scripts/test-dashboard.mjs scripts/dashboard-api.test.jsx",
     "test:departments": "node scripts/test-dashboard.mjs scripts/dashboard-api.test.jsx",
     "test:dashboard": "node scripts/test-dashboard.mjs scripts/dashboard-api.test.jsx",
+    "test:actions": "node scripts/test-dashboard.mjs scripts/action-controls.test.jsx",
     "preview": "vite preview",
     "test:api": "node scripts/test-dashboard.mjs scripts/dashboard-api.test.jsx",
-    "test": "npm run test:api && npm run test:content && npm run test:public-pages"
+    "test": "npm run test:api && npm run test:actions && npm run test:content && npm run test:public-pages"
   },
   "dependencies": {
     "@tailwindcss/postcss": "^4.1.11",

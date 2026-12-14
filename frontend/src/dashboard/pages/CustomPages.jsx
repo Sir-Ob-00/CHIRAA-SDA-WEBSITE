@@ -1,3 +1,4 @@
+import { ActionButton, ActionForm } from '../components/ActionControls'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft, ExternalLink, FilePlus, Pencil, Save, Trash2 } from 'lucide-react'
@@ -96,7 +97,7 @@ function PageEditor({ page, content }) {
   }
 
   return (
-    <form onSubmit={save} className="mx-auto max-w-5xl space-y-6 p-4 sm:p-8">
+    <ActionForm onSubmit={save} className="mx-auto max-w-5xl space-y-6 p-4 sm:p-8">
       <Link to="/cdsdac/wcm/pages" className="inline-flex items-center gap-2 text-sm font-medium text-indigo-600"><ArrowLeft size={16} /> All custom pages</Link>
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div><h1 className="text-3xl font-bold text-slate-900">{page ? 'Edit page' : 'Add page'}</h1><p className="mt-2 text-sm text-slate-500">Build a page and choose where visitors will find it.</p></div>
@@ -105,7 +106,7 @@ function PageEditor({ page, content }) {
       <p className="rounded-xl border border-indigo-200 bg-indigo-50 p-4 text-sm text-indigo-900">Saving publishes the page and its menu placements for website visitors. Newly uploaded images stay private until the page is saved.</p>
       <div className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
         <span className={`text-sm ${dirty ? 'text-amber-700' : 'text-emerald-700'}`}>{dirty ? 'Unsaved changes' : page ? 'All changes saved' : 'New page'}</span>
-        <button type="submit" disabled={loading || (!!page && !dirty)} className={`${primary} disabled:opacity-40`}><Save size={16} /> {page ? 'Save page' : 'Create page'}</button>
+        <ActionButton type="submit" disabled={loading || (!!page && !dirty)} className={`${primary} disabled:opacity-40`}><Save size={16} /> {page ? 'Save page' : 'Create page'}</ActionButton>
       </div>
       {error && <p role="alert" className="rounded-lg bg-red-50 p-4 text-sm text-red-800">{error}</p>}
       {status && <p role="status" className="rounded-lg bg-emerald-50 p-4 text-sm text-emerald-800">{status}</p>}
@@ -140,7 +141,7 @@ function PageEditor({ page, content }) {
         <p className="text-sm text-slate-500">Add an introduction, images and as many content sections as you need.</p>
         <ContentFields value={{ intro, image, imageAlt, sections }} schema={customPageTemplate} sectionId="customPage" onChange={next => change({ ...draft, ...next })} />
       </section>
-    </form>
+    </ActionForm>
   )
 }
 
@@ -161,7 +162,7 @@ function PageList({ content, contentStatus }) {
     <div className="mx-auto max-w-5xl space-y-6 p-4 sm:p-8">
       <div className="flex flex-wrap items-center justify-between gap-4"><div><h1 className="text-3xl font-bold text-slate-900">Custom pages</h1><p className="mt-2 text-sm text-slate-500">Create website pages without code, and place them in your menus.</p></div><Link to="/cdsdac/wcm/pages/new" className={primary}><FilePlus size={18} /> Add page</Link></div>
       {contentStatus.status === 'loading' && <p role="status" className="text-sm text-slate-600">Loading saved pages…</p>}
-      {contentStatus.status === 'error' && <div role="alert" className="rounded-lg bg-red-50 p-4 text-sm text-red-800">{contentStatus.error}<button type="button" className="ml-3 font-semibold underline" onClick={() => refreshWebsiteContent(true).catch(() => {})}>Retry</button></div>}
+      {contentStatus.status === 'error' && <div role="alert" className="rounded-lg bg-red-50 p-4 text-sm text-red-800">{contentStatus.error}<ActionButton type="button" className="ml-3 font-semibold underline" onClick={() => refreshWebsiteContent(true).catch(() => {})}>Retry</ActionButton></div>}
       {error && <p role="alert" className="rounded-lg bg-red-50 p-4 text-sm text-red-800">{error}</p>}
       {status && <p role="status" className="rounded-lg bg-emerald-50 p-4 text-sm text-emerald-800">{status}</p>}
       {!content.customPages.length && <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-12 text-center"><FilePlus className="mx-auto mb-4 text-indigo-500" size={32} /><h2 className="text-xl font-semibold">Your next page starts here</h2><p className="mt-2 text-sm text-slate-500">Add a page title, choose a URL and build its content. Navbar and footer links are optional.</p></div>}
@@ -169,9 +170,9 @@ function PageList({ content, contentStatus }) {
         const placement = findPagePlacements(content, page)
         return <article key={page.id} className="space-y-4 rounded-xl border border-slate-200 bg-white p-5">
           <div className="flex flex-wrap items-start justify-between gap-4"><div><h2 className="text-lg font-bold text-slate-900">{page.title}</h2><p className="mt-1 text-sm text-slate-500">{page.path}</p><p className="mt-2 text-xs text-indigo-600">{[placement.navbar && 'Navbar', placement.footer && 'Footer'].filter(Boolean).join(' · ') || 'Direct link only'}</p></div>
-            <div className="flex flex-wrap gap-2"><Link className={secondary} to={page.path} target="_blank" rel="noopener noreferrer"><ExternalLink size={15} /> View</Link><Link className={secondary} to={`/cdsdac/wcm/pages/${page.id}`}><Pencil size={15} /> Edit</Link><button type="button" aria-label={`Delete ${page.title}`} onClick={() => { setDeleting(page.id); setError(''); setStatus('') }} className={`${secondary} text-red-700`}><Trash2 size={15} /> Delete</button></div>
+            <div className="flex flex-wrap gap-2"><Link className={secondary} to={page.path} target="_blank" rel="noopener noreferrer"><ExternalLink size={15} /> View</Link><Link className={secondary} to={`/cdsdac/wcm/pages/${page.id}`}><Pencil size={15} /> Edit</Link><ActionButton type="button" aria-label={`Delete ${page.title}`} onClick={() => { setDeleting(page.id); setError(''); setStatus('') }} className={`${secondary} text-red-700`}><Trash2 size={15} /> Delete</ActionButton></div>
           </div>
-          {deleting === page.id && <div className="space-y-3 rounded-lg bg-red-50 p-4 text-sm text-red-900"><p>Delete “{page.title}” and remove its navbar and footer links?</p><div className="flex gap-4"><button type="button" className="font-semibold" onClick={() => removePage(page)}>Delete page</button><button type="button" onClick={() => setDeleting('')}>Cancel</button></div></div>}
+          {deleting === page.id && <div className="space-y-3 rounded-lg bg-red-50 p-4 text-sm text-red-900"><p>Delete “{page.title}” and remove its navbar and footer links?</p><div className="flex gap-4"><ActionButton type="button" className="font-semibold" onClick={() => removePage(page)}>Delete page</ActionButton><ActionButton type="button" onClick={() => setDeleting('')}>Cancel</ActionButton></div></div>}
         </article>
       })}</div>
     </div>

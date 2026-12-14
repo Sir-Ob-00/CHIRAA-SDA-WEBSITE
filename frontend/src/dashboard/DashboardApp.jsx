@@ -1,4 +1,6 @@
+import { ActionButton } from './components/ActionControls'
 import WcmAccess from './components/wcm/WcmAccess';
+import LoadingState from '../components/LoadingState';
 import { PastorOverview, PastorCongregations, PastorCongregationDetail, PastorCalendar, PastorReports } from './pages/Pastor';
 import { DepartmentAttendance } from './pages/DepartmentDashboard';
 import { Navigate, Routes, Route, useLocation, Outlet } from 'react-router-dom';
@@ -29,8 +31,8 @@ function AuthenticatedView({ component: Component }) {
   const { assignment } = useAuth();
   const { status, error, refresh } = useWorkspace();
   const location = useLocation();
-  if (status === 'loading' || status === 'idle') return <p role="status" className="p-6">Loading live records…</p>;
-  if (status === 'error') return <section className="m-6 rounded-xl border border-red-200 bg-red-50 p-5 text-sm text-red-800"><p>{error}</p><button className="mt-3 font-semibold underline" onClick={() => refresh().catch(() => {})}>Retry</button></section>;
+  if (status === 'loading' || status === 'idle') return <LoadingState title="Preparing your dashboard" description="Bringing together your latest records and summaries." />;
+  if (status === 'error') return <section className="m-6 rounded-xl border border-red-200 bg-red-50 p-5 text-sm text-red-800"><p>{error}</p><ActionButton className="mt-3 font-semibold underline" onClick={() => refresh().catch(() => {})}>Retry</ActionButton></section>;
   const role = assignment.role;
   const section = location.pathname.replace(/^\/cdsdac\/?/, '').split('/')[0];
   const View = role === 'district-pastor'
@@ -41,8 +43,8 @@ function AuthenticatedView({ component: Component }) {
 
 function ProtectedLayout() {
   const { status, error, assignment, refresh } = useAuth();
-  if (status === 'loading') return <p role="status" className="p-6">Loading your account…</p>;
-  if (status === 'error') return <section className="m-6 rounded-xl border border-red-200 bg-red-50 p-5 text-sm text-red-800"><p>{error}</p><button className="mt-3 font-semibold underline" onClick={() => refresh().catch(() => {})}>Retry</button></section>;
+  if (status === 'loading') return <LoadingState fullScreen description="Checking your session and preparing your dashboard." />;
+  if (status === 'error') return <section className="m-6 rounded-xl border border-red-200 bg-red-50 p-5 text-sm text-red-800"><p>{error}</p><ActionButton className="mt-3 font-semibold underline" onClick={() => refresh().catch(() => {})}>Retry</ActionButton></section>;
   if (status === 'unauthenticated') return <Navigate to="/cdsdac/login" replace />;
   if (!assignment) return <p role="alert" className="m-6 rounded-xl border border-amber-200 bg-amber-50 p-5">Your account has no active assignment. Contact a system administrator.</p>;
   return <Outlet />;

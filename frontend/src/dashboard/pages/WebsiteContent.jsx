@@ -1,3 +1,4 @@
+import { ActionButton, ActionForm } from '../components/ActionControls'
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { Check, ChevronLeft, ExternalLink, Save } from 'lucide-react'
@@ -64,7 +65,7 @@ function ContentEditor({ section }) {
   }
 
   return (
-    <form onSubmit={save} className="mx-auto max-w-5xl space-y-6 p-4 sm:p-8">
+    <ActionForm onSubmit={save} className="mx-auto max-w-5xl space-y-6 p-4 sm:p-8">
       <div>
         <p className="text-sm font-semibold text-indigo-600">Website Content Management</p>
         <div className="mt-2 flex flex-wrap items-start justify-between gap-4">
@@ -78,21 +79,21 @@ function ContentEditor({ section }) {
       <div className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
         <span className={`flex items-center gap-2 text-sm ${dirty ? 'text-amber-700' : 'text-emerald-700'}`}>{!dirty && <Check size={16} />}{dirty ? 'Unsaved changes' : 'All changes saved'}</span>
         <div className="flex gap-3">
-          <button type="button" disabled={!dirty} className="rounded-lg border border-slate-300 px-4 py-2 text-sm disabled:opacity-40" onClick={() => { setDraft(structuredClone(saved)); setError(''); setStatus('Changes discarded.') }}>Discard changes</button>
-          <button type="submit" disabled={!dirty || loading || !loaded} className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-40"><Save size={16} /> Save changes</button>
+          <ActionButton type="button" disabled={!dirty} className="rounded-lg border border-slate-300 px-4 py-2 text-sm disabled:opacity-40" onClick={() => { setDraft(structuredClone(saved)); setError(''); setStatus('Changes discarded.') }}>Discard changes</ActionButton>
+          <ActionButton type="submit" disabled={!dirty || loading || !loaded} className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-40"><Save size={16} /> Save changes</ActionButton>
         </div>
       </div>
       {status && <p role="status" className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">{status}</p>}
       {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-800">{error}</p>}
-      {!loaded && !loading && <button type="button" className="text-sm font-semibold text-indigo-700 underline" onClick={() => { setError(''); setLoading(true); setLoadAttempt(value => value + 1) }}>Retry loading saved content</button>}
+      {!loaded && !loading && <ActionButton type="button" className="text-sm font-semibold text-indigo-700 underline" onClick={() => { setError(''); setLoading(true); setLoadAttempt(value => value + 1) }}>Retry loading saved content</ActionButton>}
       {loading ? <p role="status" className="rounded-xl border border-slate-200 bg-white p-5 text-sm text-slate-600">Loading saved website content…</p> : <div className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-7">
         <ContentFields sectionId={section.id} value={draft} schema={defaultContent[section.id]} onChange={next => { setDraft(next); setStatus(''); setError('') }} />
       </div>}
       <div className="rounded-xl border border-slate-200 bg-white p-5 text-sm">
-        {!resetRequested ? <button type="button" className="font-medium text-slate-600 underline" onClick={() => setResetRequested(true)}>Restore this page’s default content</button> :
-          <div className="flex flex-wrap items-center gap-4"><p>Replace the editor with the original default content?</p><button type="button" className="font-semibold text-red-700" onClick={() => { setDraft(structuredClone(defaultContent[section.id])); setResetRequested(false); setStatus('Defaults loaded. Save changes to apply them.'); setError('') }}>Restore defaults</button><button type="button" onClick={() => setResetRequested(false)}>Cancel</button></div>}
+        {!resetRequested ? <ActionButton type="button" className="font-medium text-slate-600 underline" onClick={() => setResetRequested(true)}>Restore this page’s default content</ActionButton> :
+          <div className="flex flex-wrap items-center gap-4"><p>Replace the editor with the original default content?</p><ActionButton type="button" className="font-semibold text-red-700" onClick={() => { setDraft(structuredClone(defaultContent[section.id])); setResetRequested(false); setStatus('Defaults loaded. Save changes to apply them.'); setError('') }}>Restore defaults</ActionButton><ActionButton type="button" onClick={() => setResetRequested(false)}>Cancel</ActionButton></div>}
       </div>
-    </form>
+    </ActionForm>
   )
 }
 

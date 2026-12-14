@@ -34,7 +34,7 @@ export function createApp() {
   }
 
   app.use('/api/v1', (req, res, next) => {
-    const known = /^\/api\/v1\/(?:health|ready|auth|public|me|media|notifications|roles|districts|congregations|departments|officers|role-assignments|audit-events|settings|reporting-periods|reporting-quarters|dashboard|members|baptisms|attendance-records|membership-transfers|membership-statistics|clerk-reports|programmes|programme-reports|calendar|treasury|district|finance|wcm)(?:\/|$|\?)/
+    const known = /^\/api\/v1\/(?:health|ready|auth|public|me|media|notifications|roles|districts|congregations|departments|officers|role-assignments|content-assignments|audit-events|settings|reporting-periods|reporting-quarters|dashboard|members|baptisms|attendance-records|membership-transfers|membership-statistics|clerk-reports|programmes|programme-reports|calendar|treasury|district|finance|wcm)(?:\/|$|\?)/
     if (!known.test(req.originalUrl)) {
       return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Endpoint not found.', requestId: req.requestId } })
     }

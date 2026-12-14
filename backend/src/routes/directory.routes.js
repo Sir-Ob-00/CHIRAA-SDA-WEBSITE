@@ -69,6 +69,21 @@ directoryRouter.get('/departments', asyncHandler(async (req, res) => {
   res.json({ data: result.rows })
 }))
 
+directoryRouter.post('/departments', requireRole('system-admin'), asyncHandler(async (req, res) => {
+  const body = z.object({ name: z.string().trim().min(1).max(120), fullName: z.string().trim().min(1).max(200), notes: z.string().trim().max(2000).default(''), color: z.enum(['#2563eb', '#047857', '#7c3aed', '#be185d', '#b45309', '#0f766e', '#4338ca', '#475569']).default('#2563eb') }).parse(req.body)
+  const department = await withTransaction(async client => {
+    await client.query("SELECT pg_advisory_xact_lock(hashtext('department-create'))")
+    const duplicate = await client.query('SELECT id FROM departments WHERE lower(trim(name))=lower($1) OR lower(trim(full_name))=lower($2)', [body.name, body.fullName])
+    if (duplicate.rowCount) throw new ApiError(409, 'CONFLICT', 'A department with this name or full name already exists.')
+    const result = await client.query("INSERT INTO departments (id,name,full_name,notes,color,status) VALUES (gen_random_uuid()::text,$1,$2,$3,$4,'Active') RETURNING *", [body.name, body.fullName, body.notes || null, body.color])
+    const created = result.rows[0]
+    await client.query('INSERT INTO audit_events (actor_id,action,entity_type,entity_id,after_values,request_id) VALUES ($1,$2,$3,$4,$5::jsonb,$6)', [req.auth.officerId, 'Department created', 'Department', created.id, JSON.stringify(created), req.requestId])
+    return created
+  })
+  setRevision(res, department.revision)
+  res.status(201).set('Location', `/api/v1/departments/${department.id}`).json({ data: department })
+}))
+
 directoryRouter.get('/departments/:departmentId', asyncHandler(async (req, res) => {
   const department = await pool.query('SELECT * FROM departments WHERE id=$1', [req.params.departmentId])
   if (!department.rowCount) throw new ApiError(404, 'NOT_FOUND', 'Department not found.')

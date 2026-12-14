@@ -5,6 +5,8 @@ import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import DashboardApp from '../src/dashboard/DashboardApp';
 import { loadWorkspace, persist } from '../src/dashboard/workspace/WorkspaceContext';
 import { navigationFor } from '../src/dashboard/demo/navigation';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { WebsiteAccessStatus } from '../src/dashboard/pages/admin/WebsitePermissions';
 
 async function main() {
   const dom = new JSDOM('<div id="root"></div>', { url: 'http://localhost:5173', pretendToBeVisual: true });
@@ -18,14 +20,27 @@ async function main() {
   const roles = ['system-admin', 'district-pastor', 'district-clerk', 'local-church-clerk', 'district-treasury', 'local-treasurer', 'district-department-leader', 'local-department-leader'];
   let assignment;
   let calls = [];
-  const officer = { id: 'officer', name: 'Test Officer', email: 'officer@example.com', status: 'Active' };
+  const officer = { id: 'officer', name: 'Test Officer', email: 'officer@example.com', status: 'Active', congregation_id: null, notes: null, revision: 3 };
+  const websiteStatus = (assignments = [], grants = [], account = officer) => renderToStaticMarkup(<WebsiteAccessStatus officer={account} assignments={assignments} grants={grants} />);
+  assert.match(websiteStatus(), /No website access/);
+  assert.match(websiteStatus([], [{ status: 'Revoked', permission: 'district-editor' }]), /No website access/);
+  assert.match(websiteStatus([], [{ status: 'Active', permission: 'district-editor' }]), /Website access granted.*can edit and publish/s);
+  assert.match(websiteStatus([], [{ status: 'Active', permission: 'local-contributor' }]), /Website access granted.*preview website content only/s);
+  assert.match(websiteStatus([{ officerId: officer.id, role: 'system-admin', status: 'Active' }]), /Website access granted.*no additional grant is needed/s);
+  assert.match(websiteStatus([], [{ status: 'Active', permission: 'district-editor' }], { ...officer, status: 'Suspended' }), /Website access blocked/);
   const church = { id: 'central', name: 'Central Church', district_id: 'chiraa', status: 'Active', meeting_times: [] };
   const department = { id: 'ay', name: 'AY', full_name: 'Adventist Youth', status: 'Active' };
+  const departments = [department];
   const respond = (data, meta) => ({ ok: true, status: 200, headers: { get: () => null }, json: async () => ({ data, ...(meta ? { meta } : {}) }) });
   globalThis.fetch = async (url, options = {}) => {
     const parsed = new URL(url, 'http://localhost');
     const path = parsed.pathname.replace('/api/v1', '');
     calls.push({ path, query: parsed.searchParams, options });
+    if (path === '/departments' && options.method === 'POST') {
+      const created = { id: 'server-created-department', ...JSON.parse(options.body), status: 'Active', revision: 1 };
+      departments.push(created);
+      return respond(created);
+    }
     if (options.method && options.method !== 'GET') return respond({ id: 'server-created-id', ...JSON.parse(options.body || '{}'), revision: 2 });
     if (path === '/auth/session') return respond({ officer });
     if (path === '/me') return respond(officer);
@@ -34,7 +49,7 @@ async function main() {
     if (path === '/me/capabilities') return respond({});
     if (path === '/districts') return respond([{ id: 'chiraa', name: 'Chiraa District' }]);
     if (path === '/congregations') return respond([church]);
-    if (path === '/departments') return respond([department]);
+    if (path === '/departments') return respond(departments);
     if (path === '/reporting-periods') return respond([{ id: '2026-12', label: 'December 2026', status: 'Open' }]);
     if (path === '/reporting-quarters') return respond([{ id: '2026-Q4', label: 'Q4 2026' }]);
     if (path === '/public/site' || path === '/settings') return respond({ districtLabel: 'Chiraa District', supportEmail: 'support@example.com', showReminders: true });
@@ -58,7 +73,7 @@ async function main() {
       assert.equal(state.session.role, role);
       if (role === 'system-admin') assert.equal(state.officers.length, 2, 'All API pages must be loaded');
       const routes = navigationFor(role, state).flatMap(group => group.items).filter(item => item.path && !item.path.startsWith('wcm')).map(item => item.path);
-      for (const route of [...new Set([...routes, 'profile', 'notifications'])]) {
+      for (const route of [...new Set([...routes, 'profile', 'notifications', ...(role === 'system-admin' ? ['officers/officer'] : [])])]) {
         const root = createRoot(document.getElementById('root'));
         try {
           await act(async () => {
@@ -69,6 +84,65 @@ async function main() {
           assert.ok(document.querySelector('main'), `${role}: ${route} should load`);
           assert.ok(!document.body.textContent.includes('Loading live records'), `${role}: ${route} must finish loading`);
           assert.ok(!document.body.textContent.includes('Unsupported action'), `${role}: ${route}`);
+          if (role === 'system-admin' && route === 'departments') {
+            const addButton = [...document.querySelectorAll('button')].find(button => button.textContent.includes('Add department'));
+            assert.ok(addButton, 'Administrators can add departments');
+            await act(async () => addButton.click());
+            const form = document.querySelector('dialog form');
+            assert.ok(form, 'Add department opens a form');
+            await act(async () => form.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true })));
+            assert.match(document.querySelector('dialog').textContent, /Enter a department name and full name/);
+            const setValue = async (element, value) => {
+              const prototype = element.tagName === 'TEXTAREA' ? window.HTMLTextAreaElement.prototype : window.HTMLInputElement.prototype;
+              await act(async () => {
+                Object.getOwnPropertyDescriptor(prototype, 'value').set.call(element, value);
+                element.dispatchEvent(new window.Event('input', { bubbles: true }));
+              });
+            };
+            await setValue(form.querySelectorAll('input')[0], 'Health');
+            await setValue(form.querySelectorAll('input')[1], 'Health Ministries');
+            await setValue(form.querySelector('textarea'), 'Community health outreach.');
+            await act(async () => form.querySelector('input[aria-label="Violet"]').click());
+            assert.match(form.textContent, /Selected: Violet/);
+            assert.equal(form.querySelector('article').style.getPropertyValue('--department-color'), '#7c3aed');
+            await act(async () => form.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true })));
+            const createCall = calls.findLast(call => call.path === '/departments' && call.options.method === 'POST');
+            assert.deepEqual(JSON.parse(createCall.options.body), { name: 'Health', fullName: 'Health Ministries', notes: 'Community health outreach.', color: '#7c3aed' });
+            assert.match(document.querySelector('main').textContent, /Health Ministries/);
+            assert.match(document.querySelector('main').textContent, /Community health outreach/);
+          }
+          if (role === 'system-admin' && route === 'officers/officer') {
+            const grantButton = [...document.querySelectorAll('button')].find(button => button.textContent === 'Grant WCM access');
+            assert.ok(grantButton, 'Admin officer detail provides WCM grant controls');
+            await act(async () => grantButton.closest('form').dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true })));
+            const grantCall = calls.findLast(call => call.path === '/content-assignments' && call.options.method === 'POST');
+            assert.ok(grantCall);
+            assert.deepEqual(JSON.parse(grantCall.options.body), { officerId: 'officer', permission: 'district-editor' });
+            const editButton = [...document.querySelectorAll('button')].find(button => button.textContent === 'Edit account');
+            const warnings = [];
+            const originalError = console.error;
+            try {
+              console.error = (...args) => warnings.push(args.join(' '));
+              await act(async () => editButton.click());
+            } finally { console.error = originalError; }
+            assert.ok(!warnings.some(warning => /should not be null|uncontrolled/.test(warning)), 'Nullable officer fields render without React control warnings');
+            const editForm = document.querySelector('dialog form');
+            assert.equal(editForm.querySelector('select').value, '');
+            await act(async () => editForm.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true })));
+            const editCall = calls.findLast(call => call.path === '/officers/officer' && call.options.method === 'PATCH');
+            assert.deepEqual(JSON.parse(editCall.options.body), { name: 'Test Officer', email: 'officer@example.com', status: 'Active', congregationId: '', notes: '' });
+            await act(async () => [...document.querySelectorAll('button')].find(button => button.textContent === 'Edit account').click());
+            const roleSelect = document.querySelector('dialog select[aria-label="Role"]');
+            assert.ok(roleSelect, 'The officer form includes editable role and scope');
+            await act(async () => { roleSelect.value = 'district-department-leader'; roleSelect.dispatchEvent(new window.Event('change', { bubbles: true })); });
+            const departmentSelect = document.querySelector('dialog select[aria-label="Department scope"]');
+            assert.ok(departmentSelect);
+            await act(async () => { departmentSelect.value = 'ay'; departmentSelect.dispatchEvent(new window.Event('change', { bubbles: true })); });
+            await act(async () => departmentSelect.closest('form').dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true })));
+            const roleEdit = calls.findLast(call => call.path === `/role-assignments/${assignment.id}` && call.options.method === 'PATCH');
+            assert.ok(roleEdit, 'Edited roles are persisted using the assignment update endpoint');
+            assert.deepEqual(JSON.parse(roleEdit.options.body), { role: 'district-department-leader', districtId: 'chiraa', churchId: '', departmentId: 'ay' });
+          }
           routeCount++;
         } finally { await act(async () => root.unmount()); }
       }
@@ -104,11 +178,19 @@ async function main() {
       if (role === 'system-admin') {
         const saved = await persist({ type: 'officer.save', value: { name: 'New Officer', email: 'new@example.com', password: 'test-password-123' } }, state, async () => {});
         assert.equal(saved.id, 'server-created-id');
+        await persist({ type: 'officer.save', value: { id: 'officer-district-ay-leader', revision: 5, name: 'Department Officer', email: 'leader@example.com', status: 'Active', congregationId: null, notes: null, createdAt: '2026-12-01', password: 'not-for-edit' } }, state, async () => {});
+        const officerEdit = calls.findLast(call => call.path === '/officers/officer-district-ay-leader' && call.options.method === 'PATCH');
+        assert.deepEqual(JSON.parse(officerEdit.options.body), { name: 'Department Officer', email: 'leader@example.com', status: 'Active', congregationId: '', notes: '' });
+        assert.equal(officerEdit.options.headers['If-Match'], '"rev-5"');
         const congregation = await persist({ type: 'congregation.save', value: { name: 'New Church', meetingTimes: 'Saturday' } }, state, async () => {});
         assert.equal(congregation.id, 'server-created-id');
         const payload = JSON.parse(calls.findLast(call => call.path === '/congregations' && call.options.method === 'POST').options.body);
         assert.equal(payload.districtId, 'chiraa');
         assert.deepEqual(payload.meetingTimes, ['Saturday']);
+        await persist({ type: 'congregation.save', value: { id: 'central', revision: 4, name: 'Central Church', code: 'CENTRAL', address: null, email: null, notes: null, location: null, meetingTimes: null } }, state, async () => {});
+        const editCall = calls.findLast(call => call.path === '/congregations/central' && call.options.method === 'PATCH');
+        assert.deepEqual(JSON.parse(editCall.options.body), { name: 'Central Church', code: 'CENTRAL', address: '', email: '', notes: '', location: '', meetingTimes: [] });
+        assert.equal(editCall.options.headers['If-Match'], '"rev-4"');
       }
     }
     console.log(`Dashboard API checks passed: ${roles.length} roles, ${routeCount} page views, pagination and server-issued IDs.`);

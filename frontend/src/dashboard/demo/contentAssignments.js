@@ -11,10 +11,10 @@ export function contentAccess(state) {
   const { officer, assignment } = activeAssignment(state.session, state)
   if (!assignment || officer?.status !== 'Active') return null
   if (state.session.role === 'system-admin') return { permission: 'district-editor', label: 'System administrator website access', editable: true }
-  const grant = (state.contentAssignments || []).find(row => row.status === 'Active')
+  const grant = (state.contentAssignments || []).find(row => row.status === 'Active' && row.officerId === officer.id)
   if (!grant) return null
   if (grant.permission === 'district-editor') return { ...grant, label: 'Designated district website editor', editable: true }
-  if (grant.permission === 'local-contributor' && state.congregations.some(row => row.id === assignment.churchId)) return { ...grant, label: 'Local contributor · read only', editable: false }
+  if (grant.permission === 'local-contributor') return { ...grant, label: 'Local contributor · read only', editable: false }
   return null
 }
 export function websiteNavigation(access) {

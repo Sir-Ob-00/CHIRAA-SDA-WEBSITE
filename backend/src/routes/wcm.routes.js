@@ -14,6 +14,12 @@ import {
 
 export const wcmRouter = express.Router()
 wcmRouter.use(authOptional, requireAuth, loadAssignment)
+wcmRouter.use(asyncHandler(async (req, res, next) => {
+  if (req.assignment?.role === 'system-admin') return next();
+  const grant = await pool.query("SELECT 1 FROM content_assignments WHERE officer_id=$1 AND status='Active' AND permission IN ('district-editor','local-contributor')", [req.auth.officerId]);
+  if (!grant.rowCount) throw new ApiError(403, 'FORBIDDEN', 'Website content access has not been granted.');
+  next();
+}));
 
 const sectionIds = wcmSectionIds
 

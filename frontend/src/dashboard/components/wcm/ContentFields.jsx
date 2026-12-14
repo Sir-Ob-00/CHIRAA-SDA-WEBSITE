@@ -1,3 +1,4 @@
+import { ActionButton } from '../ActionControls'
 import staticImages from '../../../content/static-images.generated.js'
 import { useEffect, useId, useState } from 'react'
 import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react'
@@ -78,16 +79,16 @@ function ContentField({ name, value, schema, onChange, sectionId, depth }) {
             <summary className="cursor-pointer p-3 text-sm font-medium">{index + 1}. {item.title || item.name || item.alt || `Item ${index + 1}`}</summary>
             <div className="space-y-4 border-t border-slate-200 p-4">
               <div className="flex flex-wrap justify-end gap-2">
-                <button type="button" className={smallButton} aria-label={`Move item ${index + 1} up`} disabled={index === 0} onClick={() => move(index, -1)}><ArrowUp size={14} /> Up</button>
-                <button type="button" className={smallButton} aria-label={`Move item ${index + 1} down`} disabled={index === value.length - 1} onClick={() => move(index, 1)}><ArrowDown size={14} /> Down</button>
-                <button type="button" className={`${smallButton} text-red-700`} aria-label={`Remove item ${index + 1}`} onClick={() => onChange(value.filter((_, i) => i !== index))}><Trash2 size={14} /> Remove</button>
+                <ActionButton type="button" className={smallButton} aria-label={`Move item ${index + 1} up`} disabled={index === 0} onClick={() => move(index, -1)}><ArrowUp size={14} /> Up</ActionButton>
+                <ActionButton type="button" className={smallButton} aria-label={`Move item ${index + 1} down`} disabled={index === value.length - 1} onClick={() => move(index, 1)}><ArrowDown size={14} /> Down</ActionButton>
+                <ActionButton type="button" className={`${smallButton} text-red-700`} aria-label={`Remove item ${index + 1}`} onClick={() => onChange(value.filter((_, i) => i !== index))}><Trash2 size={14} /> Remove</ActionButton>
               </div>
               <ContentFields value={item} schema={template} sectionId={sectionId} depth={depth + 1} onChange={next => onChange(value.map((entry, i) => i === index ? next : entry))} />
             </div>
           </details>
         ))}
-        <button type="button" className={smallButton} onClick={add}><Plus size={14} /> Add item</button>
-        {['dropdown', 'subDropdown'].includes(name) && <button type="button" className={`${smallButton} ml-2 text-red-700`} onClick={() => onChange(undefined)}>Remove menu</button>}
+        <ActionButton type="button" className={smallButton} onClick={add}><Plus size={14} /> Add item</ActionButton>
+        {['dropdown', 'subDropdown'].includes(name) && <ActionButton type="button" className={`${smallButton} ml-2 text-red-700`} onClick={() => onChange(undefined)}>Remove menu</ActionButton>}
       </fieldset>
     )
   }
@@ -150,7 +151,7 @@ export default function ContentFields({ value, schema = value, onChange, section
             onChange(updated)
           }} />
       ))}
-      {canAddMenu && <button type="button" className={smallButton} onClick={() => onChange({ ...value, [menuKey]: [{ name: 'New link', path: '/about' }] })}><Plus size={14} /> Add submenu</button>}
+      {canAddMenu && <ActionButton type="button" className={smallButton} onClick={() => onChange({ ...value, [menuKey]: [{ name: 'New link', path: '/about' }] })}><Plus size={14} /> Add submenu</ActionButton>}
     </div>
   )
 }

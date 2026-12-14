@@ -137,6 +137,7 @@ export async function loadWorkspace(account, assignment) {
   }
   if (role === 'system-admin') {
     add('officers', '/officers')
+    add('contentAssignments', '/content-assignments')
     add('assignments', '/role-assignments')
     add('audit', '/audit-events')
     add('settings', '/settings')
@@ -357,24 +358,48 @@ export async function persist(action, workspace, refresh) {
     }
     case 'congregation.save': {
       const value = action.value
-      const payload = { ...value, meetingTimes: typeof value.meetingTimes === 'string' ? value.meetingTimes.split(/\r?\n/).filter(Boolean) : value.meetingTimes }
+      const payload = Object.fromEntries(['name', 'code', 'location', 'address', 'email', 'notes', 'status']
+        .filter(key => value[key] !== undefined)
+        .map(key => [key, value[key] ?? '']))
+      payload.meetingTimes = typeof value.meetingTimes === 'string' ? value.meetingTimes.split(/\r?\n/).filter(Boolean) : value.meetingTimes ?? []
       let response;
       if (value.id) response = await apiRequest(`/congregations/${encodeURIComponent(value.id)}`, { method: 'PATCH', body: payload, headers: { 'If-Match': `"rev-${value.revision || 1}"` } })
       else response = await apiRequest('/congregations', { method: 'POST', body: { ...payload, districtId: session.districtId || workspace.districts[0]?.id } })
       outcome = camelize(response.data);
       break
     }
+    case 'department.create': {
+      const { name, fullName, notes, color } = action.value
+      const response = await apiRequest('/departments', { method: 'POST', body: { name, fullName, notes, color } })
+      outcome = camelize(response.data)
+      break
+    }
     case 'officer.save': {
-      const { id, ...value } = action.value
+      const { id } = action.value
+      const value = Object.fromEntries(['name', 'email', 'status', 'congregationId', 'notes', ...(!id ? ['password'] : [])]
+        .filter(key => action.value[key] !== undefined)
+        .map(key => [key, action.value[key] ?? '']))
       let response;
       if (id) response = await apiRequest(`/officers/${encodeURIComponent(id)}`, { method: 'PATCH', body: value, headers: { 'If-Match': `"rev-${action.value.revision || 1}"` } })
       else response = await apiRequest('/officers', { method: 'POST', body: value })
       outcome = camelize(response.data);
       break
     }
+    case 'content.grant':
+      await apiRequest('/content-assignments', { method: 'POST', body: action.value });
+      break;
+    case 'content.revoke':
+      await apiRequest(`/content-assignments/${encodeURIComponent(action.grantId)}/revoke`, { method: 'POST', body: { reason: action.reason } });
+      break;
     case 'assignment.assign':
       await apiRequest('/role-assignments', { method: 'POST', body: action.value })
       break
+    case 'assignment.update': {
+      const { role, districtId, churchId, departmentId } = action.value
+      const response = await apiRequest(`/role-assignments/${encodeURIComponent(action.assignmentId)}`, { method: 'PATCH', body: { role, districtId, churchId, departmentId }, headers: { 'If-Match': `"rev-${action.revision || 1}"` } })
+      outcome = camelize(response.data)
+      break
+    }
     case 'assignment.revoke':
       await apiRequest(`/role-assignments/${encodeURIComponent(action.assignmentId)}/revoke`, { method: 'POST', body: { reason: action.reason } })
       break
@@ -396,7 +421,7 @@ function accountAssignment(workspace, requested) {
 }
 
 export function WorkspaceProvider({ children }) {
-  const { account, assignment, status: authStatus, updateContext, updateProfile } = useAuth()
+  const { account, assignment, status: authStatus, updateContext, updateProfile, refresh: refreshAccount } = useAuth()
   const [state, setState] = useState(emptyWorkspace)
   const [status, setStatus] = useState('idle')
   const [error, setError] = useState('')
@@ -442,6 +467,9 @@ export function WorkspaceProvider({ children }) {
         const updated = await updateProfile(action.value.name)
         outcome = updated.officer
         setState(current => ({ ...current, session: { ...current.session, officer: updated.officer } }))
+      } else if (action.type === 'assignment.update' && account.assignments.some(row => row.id === action.assignmentId)) {
+        outcome = await persist(action, state, async () => {})
+        await refreshAccount()
       } else {
         outcome = await persist(action, state, refresh)
       }
@@ -452,7 +480,7 @@ export function WorkspaceProvider({ children }) {
       setState(current => ({ ...current, actionPending: false }))
       return false
     }
-  }, [account, state, refresh, updateContext, updateProfile])
+  }, [account, state, refresh, updateContext, updateProfile, refreshAccount])
 
   useEffect(() => bindWorkspaceDispatch(dispatch), [dispatch])
 

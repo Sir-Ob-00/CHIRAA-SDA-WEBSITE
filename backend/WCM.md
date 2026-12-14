@@ -13,6 +13,19 @@ All paths below are relative to `/api/v1`.
 | GET | `/public/content/:sectionId` | One published section; missing rows return 404 Content Unavailable |
 | GET | `/public/pages` | Published custom pages |
 | GET | `/public/pages/resolve?path=/example` | Resolve a published custom page |
+| GET | `/content-assignments` | Administrator list of WCM grants |
+| POST | `/content-assignments` | Administrator grant or replace access: officerId, permission |
+| POST | `/content-assignments/:grantId/revoke` | Administrator revocation with a required reason |
+
+Grant permissions are `district-editor` (publish) and `local-contributor`
+(read-only preview). In User Accounts, open an officer and use Website content
+assignments. Granting a permission revokes the previous active WCM grant in the
+same transaction. Suspended accounts cannot receive new grants. Grants and
+revocations create audit events. Officer roles are unchanged.
+
+WCM reads require an active grant or system-administrator role; publishing and
+uploads additionally require district-editor access. Access is checked on each
+request, so revocation applies to subsequent requests without logging out.
 
 Section IDs come from the frontend WCM schema. Music remains a legacy ID;
 Sabbath School/Personal Ministries uses `sabbath-school`. Donate uses `donate`.

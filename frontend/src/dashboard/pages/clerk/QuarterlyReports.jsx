@@ -1,3 +1,4 @@
+import { ActionButton, ActionForm } from '../../components/ActionControls'
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { DemoEmpty, DemoField, DemoNotice, DemoPage, DemoStats, DemoStatus, DemoTable } from '../../components/DemoUi'
@@ -20,7 +21,7 @@ function LocalReportEditor({ report, quarter }) {
   const [value, setValue] = useState(() => report || { churchId: state.session.churchId, quarter, figures: state.clerkFigures, narrative: '', responseNote: '' })
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
-  return <form className="space-y-6" onSubmit={async event => {
+  return <ActionForm className="space-y-6" onSubmit={async event => {
     event.preventDefault()
     const submit = event.nativeEvent.submitter?.value === 'submit'
     const saved = await dispatchDemo({ type: 'clerk.report.save', value: { ...value, id: report?.id }, submit, id: report?.id })
@@ -30,14 +31,14 @@ function LocalReportEditor({ report, quarter }) {
     if (!report) navigate(`/cdsdac/clerk-reports/${saved.id}`, { replace: true })
   }}><DemoNotice error message={error} /><DemoNotice message={message} />
     {report?.correctionNote && <div className="space-y-2 rounded-xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-900"><h2 className="font-bold">District correction note</h2><p className="whitespace-pre-line">{report.correctionNote}</p></div>}
-    <section className="space-y-5 rounded-xl border border-slate-200 bg-white p-6"><div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="font-bold">Quarterly congregation figures</h2><p className="mt-2 text-xs leading-relaxed text-slate-500">These are editable report snapshots, separate from the live register. Registered membership is a register count, not an automatic baptism/transfer roll-forward. Transfer figures count non-withdrawn records.</p></div><button type="button" className={demoSecondary} onClick={() => setValue({ ...value, figures: state.clerkFigures })}>Refresh figures from records</button></div>
+    <section className="space-y-5 rounded-xl border border-slate-200 bg-white p-6"><div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="font-bold">Quarterly congregation figures</h2><p className="mt-2 text-xs leading-relaxed text-slate-500">These are editable report snapshots, separate from the live register. Registered membership is a register count, not an automatic baptism/transfer roll-forward. Transfer figures count non-withdrawn records.</p></div><ActionButton type="button" className={demoSecondary} onClick={() => setValue({ ...value, figures: state.clerkFigures })}>Refresh figures from records</ActionButton></div>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{Object.entries(figureLabels).map(([key, label]) => <DemoField key={key} label={label}><input required type="number" min="0" step="1" className={demoControl} value={value.figures[key]} onChange={event => setValue({ ...value, figures: { ...value.figures, [key]: event.target.value } })} /></DemoField>)}</div>
       <DemoField label="Quarterly summary"><textarea required rows={4} className={demoControl} value={value.narrative} onChange={event => setValue({ ...value, narrative: event.target.value })} /></DemoField>
       {report?.status === 'Correction requested' && <DemoField label="Response to the correction note"><textarea required rows={3} className={demoControl} value={value.responseNote} onChange={event => setValue({ ...value, responseNote: event.target.value })} /></DemoField>}
       <p className="text-xs text-slate-500">Save draft before switching roles or leaving this page. Only submitting makes the report available in the district inbox.</p>
-      <div className="flex flex-wrap justify-end gap-3"><button value="draft" formNoValidate className={demoSecondary}>Save quarterly draft</button><button value="submit" className={demoButton}>{report?.status === 'Correction requested' ? 'Resubmit quarterly report' : 'Submit quarterly report'}</button></div>
+      <div className="flex flex-wrap justify-end gap-3"><ActionButton value="draft" formNoValidate className={demoSecondary}>Save quarterly draft</ActionButton><ActionButton value="submit" className={demoButton}>{report?.status === 'Correction requested' ? 'Resubmit quarterly report' : 'Submit quarterly report'}</ActionButton></div>
     </section>
-  </form>
+  </ActionForm>
 }
 export function LocalClerkReports() {
   const state = useDemo()
@@ -99,7 +100,7 @@ export function DistrictReportDetail() {
   return <DemoPage title="Quarterly report review" description={`${churchName(report.churchId, state)} · ${quarterLabel(report.quarter)}. Figures and summary show the last submitted snapshot; local draft corrections stay private until resubmission.`}>
     <Link to="/cdsdac/clerk-inbox" className="text-sm font-semibold text-indigo-600">← Report Inbox</Link><DemoStatus value={report.status} /><DemoNotice message={message} /><DemoNotice error message={error} /><ScenarioGuide report={report} />
     <ReportFigures figures={shown.figures} /><section className="space-y-3 rounded-xl border border-slate-200 bg-white p-5"><h2 className="font-bold">Local quarterly summary</h2><p className="whitespace-pre-line text-sm text-slate-600">{shown.narrative}</p>{report.correctionNote && <p className="whitespace-pre-line text-sm text-amber-800">Latest district correction: {report.correctionNote}</p>}{shown.responseNote && <p className="whitespace-pre-line text-sm text-indigo-800">Local clerk response: {shown.responseNote}</p>}</section>
-    {['Submitted', 'Resubmitted'].includes(report.status) && <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-5"><DemoField label="District correction or receipt note"><textarea rows={3} className={demoControl} value={note} onChange={event => setNote(event.target.value)} /></DemoField><p className="text-xs text-slate-500">A correction request requires a note. Marking received changes the shared report status.</p><div className="flex flex-wrap justify-end gap-3"><button className={demoSecondary} onClick={() => review('correction')}>Request correction</button><button className={demoButton} onClick={() => review('received')}>Mark report received</button></div></section>}
+    {['Submitted', 'Resubmitted'].includes(report.status) && <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-5"><DemoField label="District correction or receipt note"><textarea rows={3} className={demoControl} value={note} onChange={event => setNote(event.target.value)} /></DemoField><p className="text-xs text-slate-500">A correction request requires a note. Marking received changes the shared report status.</p><div className="flex flex-wrap justify-end gap-3"><ActionButton className={demoSecondary} onClick={() => review('correction')}>Request correction</ActionButton><ActionButton className={demoButton} onClick={() => review('received')}>Mark report received</ActionButton></div></section>}
     <ReportHistory report={shown} renderEntry={entry => entry.figures && <details className="mt-2"><summary className="cursor-pointer text-xs font-semibold text-indigo-600">Figures saved with this submission</summary><div className="mt-3"><ReportFigures figures={entry.figures} /></div></details>} />
   </DemoPage>
 }
@@ -121,7 +122,7 @@ export function DistrictReports() {
   const compiled = state.clerkCompilation
   const [preview, setPreview] = useState(false)
   const missing = compiled.rows.filter(row => !row.included)
-  return <DemoPage title="District Reports" description={`Compiled quarterly preview for ${quarterLabel(quarter)}. Only received report snapshots are included; no individual member data is included.`} actions={<button className={demoButton} onClick={() => setPreview(true)}>Preview compiled district report</button>}>
+  return <DemoPage title="District Reports" description={`Compiled quarterly preview for ${quarterLabel(quarter)}. Only received report snapshots are included; no individual member data is included.`} actions={<ActionButton className={demoButton} onClick={() => setPreview(true)}>Preview compiled district report</ActionButton>}>
     <DemoStats items={[["Received congregation reports", compiled.coverage], ['Congregations not yet received', missing.length]]} />
     <DemoTable headings={['Congregation coverage', 'Report status', 'Included in preview']}>{compiled.rows.map(row => <tr key={row.churchId}><td className="px-5 py-4 font-semibold">{row.churchName}</td><td className="px-5 py-4">{row.status === 'Received' ? <DemoStatus value={row.status} /> : row.status}</td><td className="px-5 py-4">{row.included ? 'Yes — submitted snapshot' : 'No'}</td></tr>)}</DemoTable>
     {missing.length > 0 && <p className="rounded-lg bg-amber-50 p-4 text-sm text-amber-900">Not included: {missing.map(row => row.churchName).join(', ')}. Reports must be received before they are included.</p>}

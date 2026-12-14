@@ -1,3 +1,4 @@
+import { ActionButton, ActionForm } from '../components/ActionControls'
 import ReportHistory from '../components/ReportHistory'
 import { useState } from 'react'
 import { useLocation, useSearchParams } from 'react-router-dom'
@@ -20,15 +21,15 @@ function ReportForm({ report, onClose, district = false }) {
     if (!saved) { setError('Unable to save the programme report.'); return }
     onClose(submitting ? 'Report submitted for district review.' : 'Report draft saved.')
   }
-  return <DemoDialog title={report ? 'Edit report' : 'Create report'} onClose={onClose}><form className="space-y-5" onSubmit={submit}>
+  return <DemoDialog title={report ? 'Edit report' : 'Create report'} onClose={onClose}><ActionForm className="space-y-5" onSubmit={submit}>
     <DemoNotice message={error} error />
     {report?.reviewNote && <div className="rounded-lg bg-amber-50 p-4 text-sm text-amber-900"><p className="font-semibold">District feedback</p><p className="mt-1 whitespace-pre-line">{report.reviewNote}</p></div>}
     <DemoField label="Programme"><select required disabled={!!report} className={demoControl} value={value.programmeId} onChange={event => setValue({ ...value, programmeId: event.target.value })}><option value="">Select programme</option>{programmes.map(programme => <option key={programme.id} value={programme.id}>{programme.title} · {churchName(programme.churchId, state)} · {departmentName(programme.departmentId, state)}</option>)}</select></DemoField>
     <p className="text-xs text-slate-500">One report per programme. You can draft ahead; mark the programme Completed before submitting.</p>
     <div className="grid gap-4 sm:grid-cols-2"><DemoField label="Reporting month"><input required type="month" className={demoControl} value={value.month} onChange={event => setValue({ ...value, month: event.target.value })} /></DemoField><DemoField label="Actual attendance"><input required type="number" min="0" step="1" className={demoControl} value={value.attendance} onChange={event => setValue({ ...value, attendance: event.target.value })} /></DemoField></div>
     {[['summary', 'Summary'], ['outcomes', 'Outcomes'], ['challenges', 'Challenges (optional)'], ['nextSteps', 'Next steps']].map(([key, label]) => <DemoField key={key} label={label}><textarea required={key !== 'challenges'} rows={3} className={demoControl} value={value[key]} onChange={event => setValue({ ...value, [key]: event.target.value })} /></DemoField>)}
-    <div className="flex flex-wrap justify-end gap-3"><button type="button" className={demoSecondary} onClick={() => onClose()}>Cancel</button><button value="draft" formNoValidate className={demoSecondary}>Save draft</button><button value="submit" className={demoButton}>Submit report</button></div>
-  </form></DemoDialog>
+    <div className="flex flex-wrap justify-end gap-3"><ActionButton type="button" className={demoSecondary} onClick={() => onClose()}>Cancel</ActionButton><ActionButton value="draft" formNoValidate className={demoSecondary}>Save draft</ActionButton><ActionButton value="submit" className={demoButton}>Submit report</ActionButton></div>
+  </ActionForm></DemoDialog>
 }
 export function ReportDetail({ report, onClose, onEdit }) {
   const state = useDemo()
@@ -46,8 +47,8 @@ export function ReportDetail({ report, onClose, onEdit }) {
     {[['summary', 'Summary'], ['outcomes', 'Outcomes'], ['challenges', 'Challenges'], ['nextSteps', 'Next steps']].map(([key, label]) => <section key={key}><h4 className="text-sm font-semibold text-slate-900">{label}</h4><p className="mt-1 whitespace-pre-line text-sm leading-relaxed text-slate-600">{report[key] || 'Not provided'}</p></section>)}
     {report.reviewNote && <div className="rounded-lg bg-amber-50 p-4 text-sm text-amber-900"><strong>Review feedback</strong><p className="mt-1 whitespace-pre-line">{report.reviewNote}</p></div>}
     <ReportHistory report={report} />
-    {canReview && <><DemoField label="Review note (required when returning)"><textarea rows={3} className={demoControl} value={note} onChange={event => setNote(event.target.value)} /></DemoField><DemoNotice message={error} error /><div className="flex flex-wrap justify-end gap-3"><button className={demoSecondary} onClick={() => review('Returned')}>Request changes</button><button className={demoButton} onClick={() => review('Approved')}>Approve report</button></div></>}
-    {canEdit && <button className={demoButton} onClick={onEdit}>Edit report</button>}
+    {canReview && <><DemoField label="Review note (required when returning)"><textarea rows={3} className={demoControl} value={note} onChange={event => setNote(event.target.value)} /></DemoField><DemoNotice message={error} error /><div className="flex flex-wrap justify-end gap-3"><ActionButton className={demoSecondary} onClick={() => review('Returned')}>Request changes</ActionButton><ActionButton className={demoButton} onClick={() => review('Approved')}>Approve report</ActionButton></div></>}
+    {canEdit && <ActionButton className={demoButton} onClick={onEdit}>Edit report</ActionButton>}
   </div></DemoDialog>
 }
 export default function Reports() {
@@ -64,9 +65,9 @@ export default function Reports() {
   const report = scoped.reports.find(row => row.id === viewing)
   const rows = filterDemo(scoped.reports, filters, row => (state.programmes.find(programme => programme.id === row.programmeId)?.title || '') + ' ' + row.summary)
   const close = message => { setViewing(''); setEditing(null); if (typeof message === 'string') setStatus(message) }
-  return <DemoPage title={district ? 'District Department Reports' : districtLeader ? 'Local Department Reports' : 'Programme reports'} description={district ? 'Prepare district programme reports and follow their review status.' : roleFor(state.session.role).review ? 'Review congregation submissions and return feedback or approve them.' : 'Save a draft, submit for district review and respond to requested changes.'} actions={(roleFor(state.session.role).submit || district) && <button className={demoButton} onClick={() => setEditing('new')}><Plus size={16} /> Create report</button>}>
+  return <DemoPage title={district ? 'District Department Reports' : districtLeader ? 'Local Department Reports' : 'Programme reports'} description={district ? 'Prepare district programme reports and follow their review status.' : roleFor(state.session.role).review ? 'Review congregation submissions and return feedback or approve them.' : 'Save a draft, submit for district review and respond to requested changes.'} actions={(roleFor(state.session.role).submit || district) && <ActionButton className={demoButton} onClick={() => setEditing('new')}><Plus size={16} /> Create report</ActionButton>}>
     <DemoNotice message={status} /><DemoStats items={['Draft', 'Submitted', 'Returned', 'Approved'].map(label => [label, scoped.reports.filter(row => row.status === label).length])} /><DemoFilters filters={filters} setFilters={setFilters} statusOptions={['Draft', 'Submitted', 'Returned', 'Approved']} />
-    {rows.length ? <DemoTable headings={['Programme', 'Church / department', 'Period', 'Attendance', 'Status', 'Action']}>{rows.map(row => <tr key={row.id}><td className="max-w-xs whitespace-normal px-5 py-4 font-semibold">{state.programmes.find(programme => programme.id === row.programmeId)?.title}</td><td className="px-5 py-4"><p>{churchName(row.churchId, state)}</p><p className="mt-1 text-xs text-slate-500">{departmentName(row.departmentId, state)}</p></td><td className="px-5 py-4">{row.month}</td><td className="px-5 py-4">{row.attendance}</td><td className="px-5 py-4"><DemoStatus value={row.status} /></td><td className="px-5 py-4"><button className="font-semibold text-indigo-600" onClick={() => setViewing(row.id)}>{roleFor(state.session.role).review && row.status === 'Submitted' ? 'Review' : 'View'}</button></td></tr>)}</DemoTable> : <DemoEmpty text="No matching reports. Plan a programme, then create a report or clear the filters." />}
+    {rows.length ? <DemoTable headings={['Programme', 'Church / department', 'Period', 'Attendance', 'Status', 'Action']}>{rows.map(row => <tr key={row.id}><td className="max-w-xs whitespace-normal px-5 py-4 font-semibold">{state.programmes.find(programme => programme.id === row.programmeId)?.title}</td><td className="px-5 py-4"><p>{churchName(row.churchId, state)}</p><p className="mt-1 text-xs text-slate-500">{departmentName(row.departmentId, state)}</p></td><td className="px-5 py-4">{row.month}</td><td className="px-5 py-4">{row.attendance}</td><td className="px-5 py-4"><DemoStatus value={row.status} /></td><td className="px-5 py-4"><ActionButton className="font-semibold text-indigo-600" onClick={() => setViewing(row.id)}>{roleFor(state.session.role).review && row.status === 'Submitted' ? 'Review' : 'View'}</ActionButton></td></tr>)}</DemoTable> : <DemoEmpty text="No matching reports. Plan a programme, then create a report or clear the filters." />}
     {report && <ReportDetail report={report} onClose={close} onEdit={() => { setViewing(''); setEditing(report) }} />}
     {editing && <ReportForm district={district} report={editing === 'new' ? null : editing} onClose={close} />}
   </DemoPage>

@@ -1,3 +1,4 @@
+import { ActionButton, ActionForm } from '../../components/ActionControls'
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { DemoDialog, DemoEmpty, DemoField, DemoNotice, DemoPage, DemoStats, DemoStatus, DemoTable } from '../../components/DemoUi'
@@ -22,7 +23,7 @@ function TreasuryEntryForm({ kind, onClose }) {
   const { session } = useDemo()
   const [value, setValue] = useState({ churchId: session.churchId, kind, category: '', amount: '', date: `${session.periodId}-05`, reference: '', giver: '', note: '' })
   const [error, setError] = useState('')
-  return <DemoDialog title={`Add ${kind.toLowerCase()}`} onClose={() => onClose()}><form className="space-y-5" onSubmit={async event => {
+  return <DemoDialog title={`Add ${kind.toLowerCase()}`} onClose={() => onClose()}><ActionForm className="space-y-5" onSubmit={async event => {
     event.preventDefault()
     const saved = await dispatchDemo({ type: 'treasury.entry.save', value })
     if (!saved) { setError('Unable to save the treasury entry. Check your access and try again.'); return }
@@ -35,8 +36,8 @@ function TreasuryEntryForm({ kind, onClose }) {
     <div className="grid gap-4 sm:grid-cols-2"><DemoField label="Amount (GHS)"><input required type="number" min="0.01" step="0.01" className={demoControl} value={value.amount} onChange={event => setValue({ ...value, amount: event.target.value })} /></DemoField><DemoField label="Date in selected period"><input required type="date" className={demoControl} value={value.date} onChange={event => setValue({ ...value, date: event.target.value })} /></DemoField></div>
     <DemoField label="Reference"><input className={demoControl} value={value.reference} onChange={event => setValue({ ...value, reference: event.target.value })} /></DemoField>
     <DemoField label="Note"><textarea className={demoControl} value={value.note} onChange={event => setValue({ ...value, note: event.target.value })} /></DemoField>
-    <div className="flex justify-end gap-3"><button type="button" className={demoSecondary} onClick={() => onClose()}>Cancel</button><button className={demoButton}>Save {kind.toLowerCase()}</button></div>
-  </form></DemoDialog>
+    <div className="flex justify-end gap-3"><ActionButton type="button" className={demoSecondary} onClick={() => onClose()}>Cancel</ActionButton><ActionButton className={demoButton}>Save {kind.toLowerCase()}</ActionButton></div>
+  </ActionForm></DemoDialog>
 }
 
 export function LocalTreasuryOverview() {
@@ -57,7 +58,7 @@ function LocalTreasuryEntries({ kind }) {
   const receipts = kind === 'Receipt'
   const rows = state.treasuryEntries.filter(row => row.churchId === state.session.churchId && row.kind === kind && row.date.startsWith(state.session.periodId)).slice().sort((a, b) => b.date.localeCompare(a.date))
   const total = rows.reduce((sum, row) => sum + Number(row.amount), 0)
-  return <DemoPage title={receipts ? 'Receipts and Giving' : 'Expenses'} description={`${receipts ? 'Receipt records and individual giving entries' : 'Expenditure records'} for ${churchName(state.session.churchId, state)}.`} actions={<button className={demoButton} onClick={() => setAdding(true)}>Add {kind.toLowerCase()}</button>}>
+  return <DemoPage title={receipts ? 'Receipts and Giving' : 'Expenses'} description={`${receipts ? 'Receipt records and individual giving entries' : 'Expenditure records'} for ${churchName(state.session.churchId, state)}.`} actions={<ActionButton className={demoButton} onClick={() => setAdding(true)}>Add {kind.toLowerCase()}</ActionButton>}>
     <PeriodSummary periodId={state.session.periodId} />
     <DemoStats items={[[receipts ? 'Receipt entries' : 'Expense entries', rows.length], [receipts ? 'Receipts total' : 'Expenses total', money(total)]]} />
     {rows.length ? <DemoTable headings={receipts ? ['Date', 'Giver', 'Giving category', 'Reference', 'Amount (GHS)'] : ['Date', 'Expense category', 'Reference', 'Note', 'Amount (GHS)']}>{rows.map(row => <tr key={row.id}><td className="px-5 py-4">{row.date}</td>{receipts ? <><td className="px-5 py-4 font-medium">{row.giver}</td><td className="px-5 py-4">{row.category}</td><td className="px-5 py-4">{row.reference}</td><td className="px-5 py-4 font-semibold">{money(row.amount)}</td></> : <><td className="px-5 py-4 font-medium">{row.category}</td><td className="px-5 py-4">{row.reference}</td><td className="max-w-xs whitespace-normal px-5 py-4 text-slate-500">{row.note}</td><td className="px-5 py-4 font-semibold">{money(row.amount)}</td></>}</tr>)}</DemoTable> : <DemoEmpty text={`No ${receipts ? 'receipt' : 'expense'} entries for this congregation in the selected period.`} />}
@@ -93,16 +94,16 @@ function LocalTreasuryReportEditor({ report, periodId }) {
     if (!report) navigate(`/cdsdac/treasury-reports/${saved.id}`, { replace: true })
   }
   const figures = treasuryFigures(state, value.churchId, value.periodId)
-  return <form className="space-y-6" onSubmit={submit}>
+  return <ActionForm className="space-y-6" onSubmit={submit}>
     <DemoNotice error message={error} /><DemoNotice message={message} />
     {report?.correctionNote && <div className="rounded-xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-900"><h2 className="font-bold">District review note</h2><p className="mt-2 whitespace-pre-line">{report.correctionNote}</p></div>}
     <section className="space-y-5 rounded-xl border border-slate-200 bg-white p-6"><div><h2 className="font-bold">Treasury totals · {periodLabel(value.periodId, state)}</h2><p className="mt-2 text-xs text-slate-500">Totals are calculated from the selected congregation’s receipt, expense and document records. Individual giving details are not part of the district report.</p></div><TreasuryFigureCards figures={figures} />
       <DemoField label="Treasury summary"><textarea required rows={4} className={demoControl} value={value.summary} onChange={event => setValue({ ...value, summary: event.target.value })} /></DemoField>
       {report?.status === 'Correction requested' && <DemoField label="Response to district review note"><textarea required rows={3} className={demoControl} value={value.responseNote || ''} onChange={event => setValue({ ...value, responseNote: event.target.value })} /></DemoField>}
       <p className="text-xs text-slate-500">Save a draft before leaving. Submitting shares the totals and summary with the District Treasury Officer.</p>
-      <div className="flex flex-wrap justify-end gap-3"><button value="draft" className={demoSecondary}>Save treasury draft</button><button value="submit" className={demoButton}>{report?.status === 'Correction requested' ? 'Resubmit treasury report' : 'Submit treasury report'}</button></div>
+      <div className="flex flex-wrap justify-end gap-3"><ActionButton value="draft" className={demoSecondary}>Save treasury draft</ActionButton><ActionButton value="submit" className={demoButton}>{report?.status === 'Correction requested' ? 'Resubmit treasury report' : 'Submit treasury report'}</ActionButton></div>
     </section>
-  </form>
+  </ActionForm>
 }
 
 export function LocalTreasuryReports() {
@@ -200,7 +201,7 @@ export function TreasuryReportReview() {
     <Link className="text-sm font-semibold text-indigo-600" to="/cdsdac/treasury-inbox">← Report Inbox</Link><DemoStatus value={report.status} /><DemoNotice message={message} /><DemoNotice error message={error} />
     <TreasuryFigureCards figures={shown.figures} />
     <section className="rounded-xl border border-slate-200 bg-white p-5"><h2 className="font-bold">Local treasury summary</h2><p className="mt-2 whitespace-pre-line text-sm text-slate-600">{shown.summary}</p>{report.correctionNote && <p className="mt-3 whitespace-pre-line text-sm text-amber-800"><strong>Review note:</strong> {report.correctionNote}</p>}{shown.responseNote && <p className="mt-3 whitespace-pre-line text-sm text-indigo-800"><strong>Local treasurer response:</strong> {shown.responseNote}</p>}</section>
-    {['Submitted', 'Resubmitted'].includes(report.status) && <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-5"><DemoField label="District review note"><textarea rows={3} className={demoControl} value={note} onChange={event => setNote(event.target.value)} /></DemoField><p className="text-xs text-slate-500">Requesting a correction requires a note. Marking a report received updates its shared status.</p><div className="flex flex-wrap justify-end gap-3"><button className={demoSecondary} onClick={() => review('correction')}>Request correction</button><button className={demoButton} onClick={() => review('received')}>Mark report received</button></div></section>}
+    {['Submitted', 'Resubmitted'].includes(report.status) && <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-5"><DemoField label="District review note"><textarea rows={3} className={demoControl} value={note} onChange={event => setNote(event.target.value)} /></DemoField><p className="text-xs text-slate-500">Requesting a correction requires a note. Marking a report received updates its shared status.</p><div className="flex flex-wrap justify-end gap-3"><ActionButton className={demoSecondary} onClick={() => review('correction')}>Request correction</ActionButton><ActionButton className={demoButton} onClick={() => review('received')}>Mark report received</ActionButton></div></section>}
     <ReportHistory report={shown} />
   </DemoPage>
 }

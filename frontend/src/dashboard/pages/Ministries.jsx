@@ -1,5 +1,6 @@
 import { CongregationDirectory } from './admin/Congregations'
 import { DepartmentDirectory } from './admin/SystemPages'
+import DepartmentCard from '../components/DepartmentCard'
 import { Link } from 'react-router-dom'
 import { scopedDemo } from '../demo/demoData'
 import { canDemoVisit } from '../demo/demoData'
@@ -16,7 +17,7 @@ function OperationalDepartments() {
   const state = useDemo()
   const scoped = scopedDemo(state)
   const departments = isDepartmentRole(state.session.role) ? state.departments.filter(row => row.id === state.session.departmentId) : state.departments
-  return <DemoPage title="Departments" description="Programme and reporting activity for departments in your authorized scope."><div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">{departments.map(department => <section key={department.id} className="rounded-xl border border-slate-200 bg-white p-6"><h2 className="text-lg font-bold">{department.name}</h2><div className="my-5 grid grid-cols-2 gap-4 text-sm"><div><p className="text-slate-500">Programmes</p><p className="mt-2 text-2xl font-semibold">{scoped.programmes.filter(row => row.departmentId === department.id).length}</p></div><div><p className="text-slate-500">Reports</p><p className="mt-2 text-2xl font-semibold">{scoped.reports.filter(row => row.departmentId === department.id).length}</p></div></div><Link className={demoSecondary} to={`/cdsdac/programmes?department=${department.id}`}>View programmes</Link></section>)}</div></DemoPage>
+  return <DemoPage title="Departments" description="Programme and reporting activity for departments in your authorized scope."><div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">{departments.map(department => <DepartmentCard key={department.id} department={department} metrics={[["Programmes", scoped.programmes.filter(row => row.departmentId === department.id).length], ['Reports', scoped.reports.filter(row => row.departmentId === department.id).length]]} to={`/cdsdac/programmes?department=${encodeURIComponent(department.id)}`} linkLabel="View programmes" />)}</div></DemoPage>
 }
 
 export function Churches() {

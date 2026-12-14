@@ -168,6 +168,28 @@
   --color-cop-secondary: #7c3aed;
 }
 
+.sidebar-online-heartbeat {
+  animation: sidebar-heartbeat 1.8s ease-in-out infinite;
+}
+
+.dashboard-app button:not(:disabled),
+.dashboard-app a[href],
+.dashboard-app select:not(:disabled),
+.dashboard-app summary,
+.dashboard-app input[type="checkbox"]:not(:disabled) {
+  cursor: pointer;
+}
+.dashboard-app button:disabled { cursor: not-allowed; }
+.dashboard-app button[aria-busy="true"] { cursor: wait; }
+@keyframes sidebar-heartbeat {
+  0%, 35%, 100% { transform: scale(1); box-shadow: 0 0 0 0 #34d39900; }
+  12%, 25% { transform: scale(1.25); box-shadow: 0 0 0 5px #34d39925; }
+  18% { transform: scale(1); box-shadow: 0 0 0 2px #34d39910; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sidebar-online-heartbeat { animation: none; }
+}
+
 .dashboard-app .sidebar {
   transition: all 0.3s ease;
 }

@@ -10,6 +10,37 @@ import { setRevision, requireIfMatch } from '../utils/etag.js'
 export const adminRouter=express.Router()
 adminRouter.use(authOptional,requireAuth,loadAssignment)
 
+adminRouter.get('/content-assignments', requireRole('system-admin'), asyncHandler(async (req, res) => {
+  const result = await pool.query('SELECT * FROM content_assignments ORDER BY granted_at DESC');
+  res.json({ data: result.rows });
+}));
+
+adminRouter.post('/content-assignments', requireRole('system-admin'), asyncHandler(async (req, res) => {
+  const body = z.object({ officerId: z.string().min(1), permission: z.enum(['district-editor', 'local-contributor']) }).parse(req.body);
+  const grant = await withTransaction(async client => {
+    await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`wcm-access:${body.officerId}`]);
+    const officer = await client.query('SELECT id,status FROM officers WHERE id=$1', [body.officerId]);
+    if (!officer.rowCount) throw new ApiError(404, 'NOT_FOUND', 'Officer not found.');
+    if (officer.rows[0].status !== 'Active') throw new ApiError(409, 'CONFLICT', 'Activate this account before granting website access.');
+    await client.query("UPDATE content_assignments SET status='Revoked' WHERE officer_id=$1 AND status='Active'", [body.officerId]);
+    const result = await client.query("INSERT INTO content_assignments (officer_id,permission,status) VALUES ($1,$2,'Active') RETURNING *", [body.officerId, body.permission]);
+    await client.query('INSERT INTO audit_events (actor_id,action,entity_type,entity_id,after_values,request_id) VALUES ($1,$2,$3,$4,$5::jsonb,$6)', [req.auth.officerId, 'WCM access granted', 'content-assignment', result.rows[0].id, JSON.stringify(body), req.requestId]);
+    return result.rows[0];
+  });
+  res.status(201).json({ data: grant });
+}));
+
+adminRouter.post('/content-assignments/:grantId/revoke', requireRole('system-admin'), asyncHandler(async (req, res) => {
+  const { reason } = z.object({ reason: z.string().trim().min(1) }).parse(req.body);
+  const grant = await withTransaction(async client => {
+    const result = await client.query("UPDATE content_assignments SET status='Revoked' WHERE id=$1 AND status='Active' RETURNING *", [req.params.grantId]);
+    if (!result.rowCount) throw new ApiError(404, 'NOT_FOUND', 'Active website permission not found.');
+    await client.query('INSERT INTO audit_events (actor_id,action,entity_type,entity_id,after_values,request_id) VALUES ($1,$2,$3,$4,$5::jsonb,$6)', [req.auth.officerId, 'WCM access revoked', 'content-assignment', req.params.grantId, JSON.stringify({ reason }), req.requestId]);
+    return result.rows[0];
+  });
+  res.json({ data: grant });
+}));
+
 adminRouter.get('/officers',requireRole('system-admin'),asyncHandler(async(req,res)=>{
   const {page,pageSize,offset}=pagination(req);const params=[];const filters=[]
   if(req.query.status){params.push(req.query.status);filters.push(`status=$${params.length}`)}
@@ -69,6 +100,44 @@ adminRouter.post('/role-assignments',requireRole('system-admin'),asyncHandler(as
   if(duplicate.rowCount) throw new ApiError(409,'CONFLICT','Duplicate active role assignment.')
   const result=await pool.query(`INSERT INTO role_assignments (officer_id,role,district_id,church_id,department_id,status) VALUES ($1,$2,$3,$4,$5,'Active') RETURNING *`,[body.officerId,body.role,district,body.churchId||null,body.departmentId||null])
   res.status(201).set('Location',`/api/v1/role-assignments/${result.rows[0].id}`).json({data:result.rows[0]})
+}))
+
+adminRouter.patch('/role-assignments/:assignmentId', requireRole('system-admin'), asyncHandler(async (req, res) => {
+  const body = z.object({ role: z.enum(['system-admin','district-pastor','district-clerk','local-church-clerk','district-treasury','local-treasurer','district-department-leader','local-department-leader']), districtId: z.string().optional(), churchId: z.string().optional(), departmentId: z.string().optional() }).parse(req.body)
+  const updated = await withTransaction(async client => {
+    const found = await client.query('SELECT * FROM role_assignments WHERE id=$1 FOR UPDATE', [req.params.assignmentId])
+    if (!found.rowCount) throw new ApiError(404, 'NOT_FOUND', 'Role assignment not found.')
+    const current = found.rows[0]
+    if (current.status !== 'Active') throw new ApiError(409, 'CONFLICT', 'Only active role assignments can be edited.')
+    requireIfMatch(req, current.revision)
+    const local = ['local-church-clerk','local-treasurer','local-department-leader'].includes(body.role)
+    const department = body.role.endsWith('department-leader')
+    const districtId = body.role === 'system-admin' ? null : body.districtId || current.district_id
+    const churchId = local ? body.churchId : null
+    const departmentId = department ? body.departmentId : null
+    if (body.role !== 'system-admin') {
+      if (!districtId) throw new ApiError(422, 'VALIDATION_ERROR', 'Choose a district scope.')
+      const district = await client.query('SELECT id FROM districts WHERE id=$1', [districtId])
+      if (!district.rowCount) throw new ApiError(422, 'VALIDATION_ERROR', 'Choose a valid district.')
+    }
+    if (local) {
+      if (!churchId) throw new ApiError(422, 'VALIDATION_ERROR', 'Choose a congregation scope.')
+      const church = await client.query("SELECT id FROM congregations WHERE id=$1 AND district_id=$2 AND status='Active'", [churchId, districtId])
+      if (!church.rowCount) throw new ApiError(422, 'VALIDATION_ERROR', 'Choose an active congregation in the selected district.')
+    }
+    if (department) {
+      if (!departmentId) throw new ApiError(422, 'VALIDATION_ERROR', 'Choose a department scope.')
+      const record = await client.query("SELECT id FROM departments WHERE id=$1 AND status='Active'", [departmentId])
+      if (!record.rowCount) throw new ApiError(422, 'VALIDATION_ERROR', 'Choose an active department.')
+    }
+    const duplicate = await client.query("SELECT id FROM role_assignments WHERE officer_id=$1 AND role=$2 AND district_id IS NOT DISTINCT FROM $3 AND church_id IS NOT DISTINCT FROM $4 AND department_id IS NOT DISTINCT FROM $5 AND id<>$6 AND status='Active'", [current.officer_id, body.role, districtId, churchId || null, departmentId || null, current.id])
+    if (duplicate.rowCount) throw new ApiError(409, 'CONFLICT', 'This officer already has that role and scope.')
+    const result = await client.query('UPDATE role_assignments SET role=$1,district_id=$2,church_id=$3,department_id=$4,revision=revision+1 WHERE id=$5 RETURNING *', [body.role, districtId, churchId || null, departmentId || null, current.id])
+    await client.query('INSERT INTO audit_events (actor_id,action,entity_type,entity_id,before_values,after_values,request_id) VALUES ($1,$2,$3,$4,$5::jsonb,$6::jsonb,$7)', [req.auth.officerId, 'Role assignment updated', 'Role assignment', current.id, JSON.stringify(current), JSON.stringify(result.rows[0]), req.requestId])
+    return result.rows[0]
+  })
+  setRevision(res, updated.revision)
+  res.json({ data: updated })
 }))
 
 adminRouter.post('/role-assignments/:assignmentId/revoke',requireRole('system-admin'),asyncHandler(async(req,res)=>{
