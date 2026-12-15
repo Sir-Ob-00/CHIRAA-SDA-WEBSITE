@@ -29,7 +29,7 @@ export function createApp() {
   app.use(express.urlencoded({ extended: false }))
   app.use(requestId)
   if (env.nodeEnv !== 'test') {
-    morgan.token('safe-url', req => req.originalUrl.replace(/([?&]token=)[^&]*/gi, '$1[redacted]'))
+    morgan.token('safe-url', req => req.originalUrl.startsWith('/api/v1/members') ? req.path : req.originalUrl.replace(/([?&]token=)[^&]*/gi, '$1[redacted]'))
     app.use(morgan(':remote-addr - :remote-user [:date[clf]] ":method :safe-url HTTP/:http-version" :status :res[content-length] ":referrer" ":user-agent"'))
   }
 

@@ -14,7 +14,7 @@ dashboardRouter.get('/dashboard/overview',asyncHandler(async(req,res)=>{
   const quarter=req.query.quarter
   const cards={}
   if(role==='local-church-clerk'){
-    const member=await pool.query("SELECT count(*) FROM members WHERE church_id=$1",[req.assignment.church_id])
+    const member=await pool.query("SELECT count(*) FROM members WHERE registration_state<>$$Draft$$ AND archived_at IS NULL AND church_id=$1",[req.assignment.church_id])
     cards.members=Number(member.rows[0].count)
   }
   if(role==='district-clerk'){
@@ -53,7 +53,7 @@ dashboardRouter.get('/districts/:districtId/reporting-status',asyncHandler(async
 dashboardRouter.get('/congregations/:churchId/summary',asyncHandler(async(req,res)=>{
   if(req.assignment?.church_id&&req.assignment.church_id!==req.params.churchId) throw new ApiError(403,'FORBIDDEN','Congregation is outside the active assignment.')
   const period=req.query.periodId
-  const members=await pool.query('SELECT count(*) total,count(*) FILTER (WHERE status=$$Active$$) active FROM members WHERE church_id=$1',[req.params.churchId])
+  const members=await pool.query('SELECT count(*) total,count(*) FILTER (WHERE status=$$Active$$) active FROM members WHERE registration_state<>$$Draft$$ AND archived_at IS NULL AND church_id=$1',[req.params.churchId])
   const attendance=await pool.query("SELECT coalesce(sum(adults+children+visitors),0) visits FROM attendance_records WHERE church_id=$1 AND to_char(date,$$YYYY-MM$$)=$2",[req.params.churchId,period||currentPeriod()])
   res.json({data:{membership:{registered:Number(members.rows[0].total),active:Number(members.rows[0].active),source:'live'},attendance:{visits:Number(attendance.rows[0].visits),source:'live'},periodId:period||null}})
 }))

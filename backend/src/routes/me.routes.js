@@ -14,6 +14,11 @@ meRouter.get('/', asyncHandler(async (req, res) => {
   res.json({ data: result.rows[0] })
 }))
 
+meRouter.get('/workspace-settings', asyncHandler(async (req, res) => {
+  const result = await pool.query('SELECT district_label,support_email,show_reminders FROM settings WHERE id=1')
+  res.json({ data: result.rows[0] || {} })
+}))
+
 meRouter.patch('/', asyncHandler(async (req, res) => {
   const body = z.object({ name: z.string().trim().min(1) }).parse(req.body)
   const result = await pool.query("UPDATE officers SET name=$1,revision=revision+1 WHERE id=$2 RETURNING id,name,email,status,notes,revision", [body.name, req.auth.officerId])

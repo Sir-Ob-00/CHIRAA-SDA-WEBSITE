@@ -69,8 +69,10 @@ directoryRouter.get('/departments', asyncHandler(async (req, res) => {
   res.json({ data: result.rows })
 }))
 
+const departmentFields = z.object({ name: z.string().trim().min(1).max(120), fullName: z.string().trim().min(1).max(200), notes: z.string().trim().max(2000), color: z.enum(['#2563eb', '#047857', '#7c3aed', '#be185d', '#b45309', '#0f766e', '#4338ca', '#475569']) })
+
 directoryRouter.post('/departments', requireRole('system-admin'), asyncHandler(async (req, res) => {
-  const body = z.object({ name: z.string().trim().min(1).max(120), fullName: z.string().trim().min(1).max(200), notes: z.string().trim().max(2000).default(''), color: z.enum(['#2563eb', '#047857', '#7c3aed', '#be185d', '#b45309', '#0f766e', '#4338ca', '#475569']).default('#2563eb') }).parse(req.body)
+  const body = departmentFields.extend({ notes: departmentFields.shape.notes.default(''), color: departmentFields.shape.color.default('#2563eb') }).parse(req.body)
   const department = await withTransaction(async client => {
     await client.query("SELECT pg_advisory_xact_lock(hashtext('department-create'))")
     const duplicate = await client.query('SELECT id FROM departments WHERE lower(trim(name))=lower($1) OR lower(trim(full_name))=lower($2)', [body.name, body.fullName])
@@ -82,6 +84,25 @@ directoryRouter.post('/departments', requireRole('system-admin'), asyncHandler(a
   })
   setRevision(res, department.revision)
   res.status(201).set('Location', `/api/v1/departments/${department.id}`).json({ data: department })
+}))
+
+directoryRouter.patch('/departments/:departmentId', requireRole('system-admin'), asyncHandler(async (req, res) => {
+  const body = departmentFields.partial().refine(value => Object.keys(value).length > 0, 'Provide at least one department field.').parse(req.body)
+  const updated = await withTransaction(async client => {
+    await client.query("SELECT pg_advisory_xact_lock(hashtext('department-create'))")
+    const found = await client.query('SELECT * FROM departments WHERE id=$1 FOR UPDATE', [req.params.departmentId])
+    if (!found.rowCount) throw new ApiError(404, 'NOT_FOUND', 'Department not found.')
+    const current = found.rows[0]
+    requireIfMatch(req, current.revision)
+    const next = { name: body.name ?? current.name, fullName: body.fullName ?? current.full_name, notes: body.notes === undefined ? current.notes : body.notes || null, color: body.color ?? current.color }
+    const duplicate = await client.query('SELECT id FROM departments WHERE id<>$3 AND (lower(trim(name))=lower($1) OR lower(trim(full_name))=lower($2))', [next.name, next.fullName, current.id])
+    if (duplicate.rowCount) throw new ApiError(409, 'CONFLICT', 'A department with this name or full name already exists.')
+    const result = await client.query('UPDATE departments SET name=$1,full_name=$2,notes=$3,color=$4,revision=revision+1 WHERE id=$5 RETURNING *', [next.name, next.fullName, next.notes, next.color, current.id])
+    await client.query('INSERT INTO audit_events (actor_id,action,entity_type,entity_id,before_values,after_values,request_id) VALUES ($1,$2,$3,$4,$5::jsonb,$6::jsonb,$7)', [req.auth.officerId, 'Department updated', 'Department', current.id, JSON.stringify(current), JSON.stringify(result.rows[0]), req.requestId])
+    return result.rows[0]
+  })
+  setRevision(res, updated.revision)
+  res.json({ data: updated })
 }))
 
 directoryRouter.get('/departments/:departmentId', asyncHandler(async (req, res) => {
@@ -96,6 +117,39 @@ directoryRouter.get('/reporting-periods', asyncHandler(async (req, res) => {
   res.json({ data: result.rows })
 }))
 
+directoryRouter.post('/reporting-periods', requireRole('system-admin'), asyncHandler(async (req, res) => {
+  const body = z.object({ id: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/), status: z.enum(['Open', 'Upcoming']).default('Upcoming') }).parse(req.body)
+  const [year, month] = body.id.split('-').map(Number)
+  if (year < 2000 || year > 2100) throw new ApiError(422, 'VALIDATION_ERROR', 'Choose a year between 2000 and 2100.')
+  const start = new Date(Date.UTC(year, month - 1, 1)), end = new Date(Date.UTC(year, month, 0))
+  const label = start.toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' })
+  const quarter = Math.ceil(month / 3), quarterId = `${year}-Q${quarter}`
+  const quarterStart = new Date(Date.UTC(year, (quarter - 1) * 3, 1)).toISOString().slice(0, 10)
+  const quarterEnd = new Date(Date.UTC(year, quarter * 3, 0)).toISOString().slice(0, 10)
+  const created = await withTransaction(async client => {
+    await client.query("SELECT pg_advisory_xact_lock(hashtext('reporting-periods'))")
+    const exists = await client.query('SELECT id FROM reporting_periods WHERE id=$1', [body.id])
+    if (exists.rowCount) throw new ApiError(409, 'CONFLICT', 'This reporting month already exists.')
+    const result = await client.query('INSERT INTO reporting_periods (id,label,starts_on,ends_on,status) VALUES ($1,$2,$3,$4,$5) RETURNING *', [body.id, label, start.toISOString().slice(0, 10), end.toISOString().slice(0, 10), body.status])
+    await client.query('INSERT INTO reporting_quarters (id,label,starts_on,ends_on,period_ids) VALUES ($1,$2,$3,$4,ARRAY[$5]::text[]) ON CONFLICT (id) DO UPDATE SET period_ids=(SELECT array_agg(id ORDER BY id) FROM reporting_periods WHERE starts_on >= $3::date AND ends_on <= $4::date)', [quarterId, `Q${quarter} ${year}`, quarterStart, quarterEnd, body.id])
+    await client.query('INSERT INTO audit_events (actor_id,action,entity_type,entity_id,after_values,request_id) VALUES ($1,$2,$3,$4,$5::jsonb,$6)', [req.auth.officerId, 'Reporting period created', 'Reporting period', body.id, JSON.stringify(result.rows[0]), req.requestId])
+    return result.rows[0]
+  })
+  res.status(201).json({ data: created })
+}))
+
+directoryRouter.patch('/reporting-periods/:periodId', requireRole('system-admin'), asyncHandler(async (req, res) => {
+  const body = z.object({ status: z.enum(['Open', 'Upcoming', 'Closed']) }).parse(req.body)
+  const updated = await withTransaction(async client => {
+    const current = await client.query('SELECT * FROM reporting_periods WHERE id=$1 FOR UPDATE', [req.params.periodId])
+    if (!current.rowCount) throw new ApiError(404, 'NOT_FOUND', 'Reporting period not found.')
+    const result = await client.query('UPDATE reporting_periods SET status=$1 WHERE id=$2 RETURNING *', [body.status, req.params.periodId])
+    await client.query('INSERT INTO audit_events (actor_id,action,entity_type,entity_id,before_values,after_values,request_id) VALUES ($1,$2,$3,$4,$5::jsonb,$6::jsonb,$7)', [req.auth.officerId, 'Reporting period updated', 'Reporting period', req.params.periodId, JSON.stringify(current.rows[0]), JSON.stringify(result.rows[0]), req.requestId])
+    return result.rows[0]
+  })
+  res.json({ data: updated })
+}))
+
 directoryRouter.get('/reporting-quarters', asyncHandler(async (req, res) => {
   const result = await pool.query('SELECT * FROM reporting_quarters ORDER BY starts_on')
   res.json({ data: result.rows })
@@ -107,9 +161,14 @@ directoryRouter.get('/settings', requireRole('system-admin'), asyncHandler(async
 }))
 
 directoryRouter.patch('/settings', requireRole('system-admin'), asyncHandler(async (req, res) => {
-  const body = z.object({ districtLabel:z.string().min(1).optional(), supportEmail:z.string().email().optional(), showReminders:z.boolean().optional() }).parse(req.body)
-  const current = await pool.query('SELECT * FROM settings WHERE id=1')
-  const next = { districtLabel:body.districtLabel||current.rows[0].district_label, supportEmail:body.supportEmail||current.rows[0].support_email, showReminders:body.showReminders??current.rows[0].show_reminders }
-  await pool.query('UPDATE settings SET district_label=$1,support_email=$2,show_reminders=$3 WHERE id=1', [next.districtLabel,next.supportEmail,next.showReminders])
+  const body = z.object({ districtLabel:z.string().trim().min(1).max(200).optional(), supportEmail:z.string().trim().email().optional(), showReminders:z.boolean().optional() }).parse(req.body)
+  const next = await withTransaction(async client => {
+    const current = await client.query('SELECT * FROM settings WHERE id=1 FOR UPDATE')
+    if (!current.rowCount) throw new ApiError(404, 'NOT_FOUND', 'Workspace settings are not configured.')
+    const values = { districtLabel:body.districtLabel??current.rows[0].district_label, supportEmail:body.supportEmail??current.rows[0].support_email, showReminders:body.showReminders??current.rows[0].show_reminders }
+    await client.query('UPDATE settings SET district_label=$1,support_email=$2,show_reminders=$3 WHERE id=1', [values.districtLabel,values.supportEmail,values.showReminders])
+    await client.query('INSERT INTO audit_events (actor_id,action,entity_type,entity_id,before_values,after_values,request_id) VALUES ($1,$2,$3,$4,$5::jsonb,$6::jsonb,$7)', [req.auth.officerId, 'Workspace settings updated', 'Settings', 'settings', JSON.stringify(current.rows[0]), JSON.stringify(values), req.requestId])
+    return values
+  })
   res.json({ data: next })
 }))
