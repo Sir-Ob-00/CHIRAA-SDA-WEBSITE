@@ -9,13 +9,18 @@ import { useDemo } from '../demo/demoStore'
 import { dashboardRouteTitle } from '../demo/navigation'
 import { useWorkspace } from '../workspace/WorkspaceContext'
 import { CHURCH_LOGOS } from '../../config/church'
+import { useDashboardPreferences } from '../demo/dashboardPreferences'
+import { reportingReminder } from '../demo/reportingReminder'
 
 export default function DashboardLayout() {
   const state = useDemo()
   const { status: workspaceStatus, error: workspaceError, refresh } = useWorkspace()
   const { pathname } = useLocation()
   const [mobileOpen, setMobileOpen] = useState(false)
-  const [collapsed, setCollapsed] = useState(false)
+  const [preferences, savePreferences] = useDashboardPreferences()
+  const collapsed = preferences.sidebarCollapsed
+  const setCollapsed = value => { try { savePreferences({ sidebarCollapsed: value }) } catch { setError('Your browser could not save the sidebar preference.') } }
+  const reminder = reportingReminder(state)
   const [error, setError] = useState('')
   const drawer = useRef(null)
   const navigationTrigger = useRef(null)
@@ -45,7 +50,7 @@ export default function DashboardLayout() {
     return () => { document.removeEventListener('keydown', keydown); trigger?.focus() }
   }, [mobileOpen])
   useEffect(() => { content.current?.scrollTo({ top: 0 }) }, [pathname])
-  return <div className="fixed inset-0 flex min-h-0 overflow-hidden bg-slate-50 font-sans">
+  return <div className={`fixed inset-0 flex min-h-0 overflow-hidden bg-slate-50 font-sans ${preferences.reduceMotion ? 'dashboard-reduce-motion' : ''}`}>
     <a href="#dashboard-content" className="sr-only z-[60] rounded-lg bg-white p-3 text-indigo-700 focus:not-sr-only focus:fixed focus:left-4 focus:top-4">Skip to content</a>
     {mobileOpen && <ActionButton type="button" aria-label="Close navigation backdrop" tabIndex={-1} onClick={() => setMobileOpen(false)} className="fixed inset-0 z-40 bg-slate-950/50 lg:hidden" />}
     <div ref={drawer} id="dashboard-navigation" role={mobileOpen ? 'dialog' : undefined} aria-modal={mobileOpen || undefined} aria-label={mobileOpen ? 'Dashboard navigation' : undefined} className={`${mobileOpen ? 'fixed inset-y-0 left-0 z-50 flex w-[85vw] max-w-80' : 'hidden'} min-h-0 shrink-0 lg:static lg:z-auto lg:flex ${collapsed ? 'lg:w-20' : 'lg:w-72'}`}>
@@ -61,17 +66,18 @@ export default function DashboardLayout() {
           <Link to="/cdsdac/profile" aria-label="My profile" title="My profile" className="rounded-lg bg-indigo-50 p-2 text-indigo-600"><UserRound size={20} /></Link>
         </div>
         <section aria-label="Active assignment" className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 bg-slate-50 px-4 py-3 sm:px-6">
-          <div className="min-w-0 basis-full sm:basis-0 sm:flex-1"><p className="text-[10px] font-bold uppercase tracking-wider text-indigo-600">Active assignment</p><p className="mt-1 break-words text-sm font-semibold text-slate-900">{assignment.role.name}</p>{assignment.scope !== 'System-wide' && <p className="mt-0.5 break-words text-xs text-slate-500">{assignment.scope}</p>}</div>
+          <div className="min-w-0 basis-full sm:basis-0 sm:flex-1"><p className="text-[10px] font-bold uppercase tracking-wider text-indigo-600">Active assignment</p><p className="mt-1 break-words text-sm font-semibold text-slate-900">{assignment.role.name}</p>{assignment.role.id !== 'system-admin' && <p className="mt-0.5 break-words text-xs text-slate-500">{assignment.scope}</p>}</div>
           <div className="flex w-full flex-wrap items-center justify-between gap-3 sm:w-auto">
             <ReportingContext state={state} onError={setError} />
           </div>
         </section>
+        {reminder && <p role="status" className="flex flex-wrap items-center gap-2 border-t border-amber-100 bg-amber-50 px-6 py-3 text-xs text-amber-900"><Bell size={14} />{reminder}<Link className="font-semibold underline" to="/cdsdac/periods">View reporting periods</Link></p>}
         {error && <p role="alert" className="px-6 py-2 text-xs text-red-700">{error}</p>}
         {workspaceError && <p role="alert" className="flex items-center gap-3 px-6 py-2 text-xs text-red-700">{workspaceError}<ActionButton onClick={() => refresh().catch(() => {})} className="font-semibold underline">Retry</ActionButton></p>}
         {workspaceStatus === 'loading' && <p role="status" className="px-6 py-2 text-xs text-slate-500">Refreshing live records…</p>}
       </header>
       <div className="relative isolate flex min-h-0 flex-1 overflow-hidden">
-        <img src={CHURCH_LOGOS.standard} alt="" aria-hidden="true" draggable={false} className="pointer-events-none absolute bottom-6 left-1/2 -z-10 max-h-[75%] w-[min(65%,28rem)] -translate-x-1/2 select-none object-contain opacity-20" />
+        {preferences.showWatermark && <img src={CHURCH_LOGOS.standard} alt="" aria-hidden="true" draggable={false} style={{ opacity: preferences.watermarkOpacity / 100 }} className="pointer-events-none absolute bottom-6 left-1/2 -z-10 max-h-[75%] w-[min(65%,28rem)] -translate-x-1/2 select-none object-contain" />}
         <main ref={content} id="dashboard-content" tabIndex={-1} className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain focus:outline-none"><Outlet /></main>
       </div>
     </div>

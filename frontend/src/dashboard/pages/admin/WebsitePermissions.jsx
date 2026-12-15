@@ -40,8 +40,8 @@ export default function WebsitePermissions({ officer }) {
     finally { setPending(false); }
   };
   return (
-    <section className="space-y-5 rounded-xl border border-slate-200 bg-white p-5">
-      <h2 className="font-bold">Website access</h2>
+    <section aria-label="Website access" className="h-full space-y-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+      <div><p className="text-[10px] font-bold uppercase tracking-widest text-indigo-600">Permissions</p><h2 className="mt-1 text-lg font-bold text-slate-900">Website access</h2></div>
       <WebsiteAccessStatus officer={officer} assignments={state.assignments} grants={grants} />
       <p className="text-sm text-slate-500">District editors can publish website changes. Local contributors can preview WCM content but cannot save changes. Changing access does not change officer roles.</p>
       {message && <p role="status" className="text-sm text-indigo-700">{message}</p>}

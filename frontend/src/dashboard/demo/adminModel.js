@@ -1,4 +1,4 @@
-import { demoRoles, isDepartmentRole, isLocalRole, roleFor } from './roleConfig'
+import { demoRoles, isDepartmentRole, isLocalRole, roleFor, roleScopeLabel } from './roleConfig'
 
 export const SAMPLE_DISTRICT_ID = 'chiraa-district'
 export const DUAL_ROLE_OFFICER_ID = 'local-church-clerk:cedar:all'
@@ -31,14 +31,18 @@ export function createAdminFixtures(churches, departments, oldOfficers) {
   }
 }
 
-export function assignmentScope(assignment, state) {
+export function assignmentScope(assignment) {
+  return roleScopeLabel(assignment.role)
+}
+
+export function assignmentScopeDetails(assignment, state) {
   const scope = roleFor(assignment.role).scope
   const church = state.congregations.find(item => item.id === assignment.churchId)?.name || 'Unknown congregation'
   const department = state.departments.find(item => item.id === assignment.departmentId)?.name || 'Unknown department'
-  if (scope === 'system') return 'System-wide'
-  if (scope === 'district-department') return `District ${department}`
+  if (scope === 'system') return ''
+  if (scope === 'district-department') return department
   if (scope === 'local-department') return `${church} · ${department}`
-  return scope === 'church' ? church : state.settings.districtLabel
+  return scope === 'church' ? church : ''
 }
 
 export function reduceAdmin(state, action) {

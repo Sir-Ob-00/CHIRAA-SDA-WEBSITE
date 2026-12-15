@@ -20,9 +20,16 @@ export function districtReportView(report) {
 }
 const inQuarter = (date, quarter) => date >= quarter.start && date <= quarter.end
 export function congregationFigures(state, churchId, quarterId) {
-  const quarter = clerkQuarters.find(item => item.id === quarterId)
+  const configured = state.reportingQuarters?.find(item => item.id === quarterId)
+  const match = /^(\d{4})-Q([1-4])$/.exec(quarterId)
+  const quarter = configured && (configured.startsOn || configured.start) && (configured.endsOn || configured.end)
+    ? { start: (configured.startsOn || configured.start || '').slice(0, 10), end: (configured.endsOn || configured.end || '').slice(0, 10) }
+    : clerkQuarters.find(item => item.id === quarterId) || (match ? {
+      start: new Date(Date.UTC(Number(match[1]), (Number(match[2]) - 1) * 3, 1)).toISOString().slice(0, 10),
+      end: new Date(Date.UTC(Number(match[1]), Number(match[2]) * 3, 0)).toISOString().slice(0, 10),
+    } : null)
   if (!quarter) throw new Error('Choose a sample reporting quarter.')
-  const members = state.members.filter(member => member.churchId === churchId && (member.joinedOn || '2025-01-01') <= quarter.end)
+  const members = state.members.filter(member => member.registrationState !== 'Draft' && !member.archivedAt && member.churchId === churchId && (member.joinedOn || '2025-01-01') <= quarter.end)
   const attendance = state.attendance.filter(row => row.churchId === churchId && inQuarter(row.date, quarter))
   const transfers = state.transfers.filter(row => inQuarter(row.date, quarter) && row.status !== 'Withdrawn')
   return {

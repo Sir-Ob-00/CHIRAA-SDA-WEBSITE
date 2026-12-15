@@ -1,16 +1,12 @@
 import { useState } from 'react'
 import { roleFor } from '../demo/roleConfig'
-import { churchName, departmentName } from '../demo/demoData'
+import { assignmentScope, assignmentScopeDetails } from '../demo/adminModel'
 import { useAuth } from '../auth/AuthContext'
 import { useWorkspace } from '../workspace/WorkspaceContext'
 
 function assignmentLabel(assignment, state) {
   const role = roleFor(assignment.role).name
-  const scope = assignment.churchId
-    ? churchName(assignment.churchId, state)
-    : assignment.departmentId
-      ? departmentName(assignment.departmentId, state)
-      : state.settings.districtLabel || 'District-wide'
+  const scope = [assignmentScope(assignment, state), assignmentScopeDetails(assignment, state)].filter(Boolean).join(' · ')
   return `${role} · ${scope}`
 }
 

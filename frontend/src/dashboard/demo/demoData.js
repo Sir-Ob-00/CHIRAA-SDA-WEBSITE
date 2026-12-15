@@ -1,4 +1,4 @@
-import { demoRoles, isDepartmentRole, isLocalRole, roleFor } from './roleConfig'
+import { demoRoles, isDepartmentRole, isLocalRole, roleFor, roleScopeLabel } from './roleConfig'
 
 export { demoRoles }
 
@@ -12,13 +12,7 @@ export function activeAssignment(session, state = {}) {
   const role = roleFor(session?.role)
   const assignment = state.assignment || state.assignments?.find(item => item.id === session?.assignmentId && item.status === 'Active')
   const officer = session?.officer || state.officers?.find(item => item.id === assignment?.officerId) || null
-  const scope = role.scope === 'system'
-    ? 'System-wide'
-    : isDepartmentRole(role.id)
-      ? `${isLocalRole(role.id) ? 'Local' : 'District'} ${departmentName(session.departmentId, state)}${isLocalRole(role.id) ? ` · ${churchName(session.churchId, state)}` : ''}`
-      : isLocalRole(role.id)
-        ? churchName(session.churchId, state)
-        : `${state.settings?.districtLabel || 'District'} · all congregations`
+  const scope = roleScopeLabel(role.id)
   return {
     role,
     officer,

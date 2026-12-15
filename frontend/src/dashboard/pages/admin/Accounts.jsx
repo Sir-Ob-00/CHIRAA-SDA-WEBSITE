@@ -1,13 +1,16 @@
+import AssignmentScope from '../../components/AssignmentScope'
 import { ActionButton, ActionForm } from '../../components/ActionControls'
 import WebsitePermissions from './WebsitePermissions';
+import AccountCard from '../../components/AccountCard'
+import UserProfileDetails from '../../components/UserProfileDetails'
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { Plus } from 'lucide-react'
-import { DemoDialog, DemoEmpty, DemoField, DemoNotice, DemoPage, DemoStats, DemoStatus, DemoTable } from '../../components/DemoUi'
+import { ArrowLeft, Plus, ShieldCheck } from 'lucide-react'
+import { DemoDialog, DemoEmpty, DemoField, DemoNotice, DemoPage, DemoRestricted, DemoStats, DemoStatus, DemoTable } from '../../components/DemoUi'
 import { demoButton, demoControl, demoSecondary } from '../../demo/demoUiUtils'
 import { dispatchDemo, useDemo } from '../../demo/demoStore'
-import { assignmentLabel as roleLabel, assignmentScope, officerName, SAMPLE_DISTRICT_ID } from '../../demo/adminModel'
-import { demoRoles, isDepartmentRole, isLocalRole, roleFor } from '../../demo/roleConfig'
+import { assignmentLabel as roleLabel, assignmentScope, assignmentScopeDetails, officerName, SAMPLE_DISTRICT_ID } from '../../demo/adminModel'
+import { demoRoles, isDepartmentRole, isLocalRole, roleFor, roleScopeLabel } from '../../demo/roleConfig'
 
 function AccountForm({ officer, onClose }) {
   const state = useDemo()
@@ -41,16 +44,19 @@ function Directory({ accounts }) {
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState('')
   const [adding, setAdding] = useState(false)
+  const [editing, setEditing] = useState(null)
   const rows = state.officers.filter(officer => `${officerName(state, officer)} ${officer.email}`.toLowerCase().includes(search.toLowerCase()) && (!status || officer.status === status))
-  return <DemoPage title={accounts ? 'User Accounts' : 'Officer directory'} description="officer accounts and their assignments. A single officer can hold more than one scoped role." actions={<><Link className={demoSecondary} to={accounts ? '/cdsdac/officers' : '/cdsdac/users'}>{accounts ? 'Officer directory' : 'User accounts'}</Link><ActionButton className={demoButton} onClick={() => setAdding(true)}><Plus size={16} /> Add account</ActionButton></>}>
+  return <DemoPage title={accounts ? 'User Accounts' : 'Officer directory'} description={accounts ? 'Manage account details, contact information and sign-in status.' : 'Browse officers and their assigned responsibilities.'} actions={<><Link className={demoSecondary} to={accounts ? '/cdsdac/assignments' : '/cdsdac/users'}>{accounts ? 'Manage role assignments' : 'User accounts'}</Link><ActionButton className={demoButton} onClick={() => setAdding(true)}><Plus size={16} /> Add account</ActionButton></>}>
     <DemoStats items={[["accounts", state.officers.length], ['Active accounts', state.officers.filter(row => row.status === 'Active').length], ['Officers with multiple roles', state.officers.filter(officer => state.assignments.filter(row => row.officerId === officer.id && row.status === 'Active').length > 1).length]]} />
 
-    <div className="flex flex-wrap gap-3"><input aria-label="Search officer accounts" className={`${demoControl} max-w-md`} placeholder="Search  name or email…" value={search} onChange={event => setSearch(event.target.value)} /><select aria-label="Filter account status" className={`${demoControl} max-w-44`} value={status} onChange={event => setStatus(event.target.value)}><option value="">All statuses</option><option>Active</option><option>Suspended</option></select></div>
-    {rows.length ? <DemoTable headings={['officer', 'status', 'Active roles', 'Details']}>{rows.map(officer => {
+    <div className="flex flex-wrap items-end gap-4 rounded-xl border border-slate-200 bg-white p-4"><label className="min-w-0 flex-1 space-y-2 text-xs font-semibold text-slate-600"><span className="block">Search accounts</span><input aria-label="Search officer accounts" className={demoControl} placeholder="Search by name or email…" value={search} onChange={event => setSearch(event.target.value)} /></label><label className="w-full space-y-2 text-xs font-semibold text-slate-600 sm:w-44"><span className="block">Account status</span><select aria-label="Filter account status" className={demoControl} value={status} onChange={event => setStatus(event.target.value)}><option value="">All statuses</option><option>Active</option><option>Suspended</option></select></label></div>
+    {accounts && <div className="flex items-center justify-between gap-3"><h2 className="text-base font-bold text-slate-900">Account profiles</h2><p className="text-xs text-slate-500">{rows.length} {rows.length === 1 ? 'account' : 'accounts'} shown</p></div>}
+    {rows.length ? accounts ? <div className="grid gap-5 lg:grid-cols-2 2xl:grid-cols-3">{rows.map(officer => <AccountCard key={officer.id} officer={officer} state={state} onEdit={() => setEditing(officer)} />)}</div> : <DemoTable headings={['officer', 'status', 'Active roles', 'Details']}>{rows.map(officer => {
       const assignments = state.assignments.filter(row => row.officerId === officer.id && row.status === 'Active')
       return <tr key={officer.id}><td className="max-w-xs whitespace-normal px-5 py-4"><p className="font-semibold">{officerName(state, officer)}</p><p className="mt-1 break-all text-xs text-slate-500">{officer.email}</p></td><td className="px-5 py-4"><DemoStatus value={officer.status} /></td><td className="max-w-sm whitespace-normal px-5 py-4"><p className="font-semibold">{assignments.length}</p><p className="mt-1 text-xs leading-relaxed text-slate-500">{assignments.map(row => roleLabel(row, state)).join(' · ') || 'No active assignments'}</p></td><td className="px-5 py-4"><Link to={`/cdsdac/officers/${encodeURIComponent(officer.id)}`} className="font-semibold text-indigo-600">View officer</Link></td></tr>
     })}</DemoTable> : <DemoEmpty text="No  officer accounts match these filters." />}
     {adding && <AccountForm onClose={id => { setAdding(false); if (id) navigate(`/cdsdac/officers/${encodeURIComponent(id)}`) }} />}
+    {editing && <AccountForm officer={editing} onClose={() => setEditing(null)} />}
   </DemoPage>
 }
 export function UserAccounts() { return <Directory accounts /> }
@@ -68,8 +74,8 @@ function AccountRoleEditor({ officer, onClose }) {
   </section>
 }
 
-function AssignmentForm({ officer, onClose }) {
-  return <DemoDialog title="Assign an additional role" onClose={onClose}><AssignmentEditor officer={officer} onClose={onClose} /></DemoDialog>
+function AssignmentForm({ officer, assignment, onClose }) {
+  return <DemoDialog title={assignment ? 'Edit role and scope' : 'Assign an additional role'} onClose={onClose}><AssignmentEditor officer={officer} assignment={assignment} onClose={onClose} /></DemoDialog>
 }
 
 function AssignmentEditor({ officer, assignment, onClose }) {
@@ -80,8 +86,9 @@ function AssignmentEditor({ officer, assignment, onClose }) {
   return <ActionForm className="space-y-5" onSubmit={async event => { event.preventDefault(); try { const saved = await dispatchDemo({ type: assignment ? 'assignment.update' : 'assignment.assign', assignmentId: assignment?.id, revision: assignment?.revision, value }); if (!saved) { setError('Unable to save this role. Check the message above and retry.'); return } onClose(true) } catch (cause) { setError(cause.message) } }}>
     <p className="text-sm text-slate-500">{assignment ? 'Update this role and its scope. Save these changes separately from the account details.' : `Assign a role to ${officerName(state, officer)}.`} Other assignments remain unchanged.</p><DemoNotice error message={error} />
     <DemoField label="Role"><select aria-label="Role" className={demoControl} value={value.role} onChange={event => setValue({ ...value, role: event.target.value })}>{demoRoles.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></DemoField>
-    {role.scope !== 'system' ? <DemoField label="District scope"><select aria-label="District scope" required className={demoControl} value={value.districtId} onChange={event => setValue({ ...value, districtId: event.target.value, churchId: '' })}>{state.districts.map(district => <option key={district.id} value={district.id}>{district.name}</option>)}</select></DemoField> : <p className="rounded-lg bg-slate-50 p-3 text-sm">Scope: System administration</p>}
-    {isLocalRole(role.id) && <DemoField label="Congregation scope"><select aria-label="Congregation scope" required className={demoControl} value={value.churchId} onChange={event => setValue({ ...value, churchId: event.target.value })}><option value="">Choose a congregation</option>{state.congregations.filter(item => !item.districtId || item.districtId === value.districtId).map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></DemoField>}
+    <div className="rounded-xl border border-indigo-100 bg-indigo-50 p-4"><p className="text-xs font-medium text-indigo-600">Scope category</p><p className="mt-1 text-sm font-bold text-indigo-900">{roleScopeLabel(value.role)}</p></div>
+    {role.scope !== 'system' ? <DemoField label="District"><select aria-label="District scope" required className={demoControl} value={value.districtId} onChange={event => setValue({ ...value, districtId: event.target.value, churchId: '' })}>{state.districts.map(district => <option key={district.id} value={district.id}>{state.districts.length === 1 ? 'District' : district.name}</option>)}</select></DemoField> : <p className="rounded-lg bg-slate-50 p-3 text-sm">Scope: System Wide</p>}
+    {isLocalRole(role.id) && <DemoField label="Local Church"><select aria-label="Congregation scope" required className={demoControl} value={value.churchId} onChange={event => setValue({ ...value, churchId: event.target.value })}><option value="">Choose a congregation</option>{state.congregations.filter(item => !item.districtId || item.districtId === value.districtId).map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></DemoField>}
     {isDepartmentRole(role.id) && <DemoField label="Department scope"><select aria-label="Department scope" required className={demoControl} value={value.departmentId} onChange={event => setValue({ ...value, departmentId: event.target.value })}><option value="">Choose a department</option>{state.departments.map(item => <option key={item.id} value={item.id}>{item.fullName === item.name ? item.name : `${item.name} — ${item.fullName}`}</option>)}</select></DemoField>}
     <div className="flex justify-end gap-3"><ActionButton type="button" className={demoSecondary} onClick={() => onClose()}>Cancel</ActionButton><ActionButton className={demoButton}>{assignment ? 'Save role and scope' : 'Assign role'}</ActionButton></div>
   </ActionForm>
@@ -98,13 +105,13 @@ function OfficerRecord({ officer }) {
   const [error, setError] = useState('')
   const assignments = state.assignments.filter(row => row.officerId === officer.id)
   return <DemoPage title="Officer details" description="Manage this officer account and its role assignments." actions={<><ActionButton className={demoSecondary} onClick={() => setEditing(true)}>Edit account</ActionButton><ActionButton className={demoButton} disabled={officer.status !== 'Active'} onClick={() => setAssigning(true)}><Plus size={16} /> Assign additional role</ActionButton></>}>
-    <Link to="/cdsdac/officers" className="text-sm font-semibold text-indigo-600">← Officer directory</Link><DemoNotice message={message} /><DemoNotice error message={error} />
-    <section className="space-y-5 rounded-xl border border-slate-200 bg-white p-6"><div className="flex flex-wrap items-center gap-3"><h2 className="text-xl font-bold">{officerName(state, officer)}</h2><DemoStatus value={officer.status} /></div><p className="break-all text-sm text-slate-500">{officer.email}</p><p className="text-sm text-slate-600">Home congregation: {state.congregations.find(row => row.id === officer.congregationId)?.name || 'Not specified'} (does not determine role scope)</p><p className="whitespace-pre-line text-sm text-slate-500">{officer.notes}</p><div className="flex flex-wrap gap-2">{assignments.filter(row => row.status === 'Active').map(row => <span key={row.id} className="rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700">{roleLabel(row, state)}</span>)}</div>{officer.status === 'Suspended' && <p className="text-sm text-amber-800">account suspended. Its assignment history is retained; activate it to assign another role or preview its assignments.</p>}</section>
-    <WebsitePermissions officer={officer} />
-    <section className="space-y-4"><div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-lg font-bold">Role assignments ({assignments.filter(row => row.status === 'Active').length} active)</h2><Link to={`/cdsdac/audit?entity=${encodeURIComponent(officer.id)}`} className="text-sm font-semibold text-indigo-600">View officer audit entries</Link></div>
+    <Link to="/cdsdac/users" className="inline-flex items-center gap-2 text-sm font-semibold text-indigo-600"><ArrowLeft size={16} /> User Accounts</Link><DemoNotice message={message} /><DemoNotice error message={error} />
+    <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)]"><UserProfileDetails officer={officer} state={state} />
+    <WebsitePermissions officer={officer} /></div>
+    <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6"><div className="flex flex-wrap items-center justify-between gap-3"><div><p className="text-[10px] font-bold uppercase tracking-widest text-indigo-600">Responsibilities</p><h2 className="mt-1 text-lg font-bold text-slate-900">Role assignments <span className="ml-2 rounded-full bg-indigo-50 px-2.5 py-1 text-xs text-indigo-700">{assignments.filter(row => row.status === 'Active').length} active</span></h2></div><Link to={`/cdsdac/audit?entity=${encodeURIComponent(officer.id)}`} className="text-xs font-semibold text-indigo-600">View activity history</Link></div>
       {!assignments.length && <DemoEmpty text="This officer has no roles yet. Assign a role with its appropriate scope." />}
-      {assignments.map(row => <article key={row.id} className="space-y-4 rounded-xl border border-slate-200 bg-white p-5"><div className="flex flex-wrap items-start justify-between gap-3"><div><h3 className="font-bold">{roleLabel(row, state)}</h3><p className="mt-1 text-xs text-slate-500">{roleFor(row.role).name}</p><p className="mt-2 text-sm">Scope: {assignmentScope(row, state)}</p></div><DemoStatus value={row.status} /></div>
-        <p className="text-xs text-slate-500">Assigned: {new Date(row.assignedAt).toLocaleString('en-GB')}{row.revokedAt && ` · Revoked: ${new Date(row.revokedAt).toLocaleString('en-GB')}`}</p>
+      {assignments.map(row => <article key={row.id} className="space-y-4 rounded-xl border border-slate-200 bg-slate-50/70 p-5"><div className="flex flex-wrap items-start justify-between gap-3"><div className="flex min-w-0 items-start gap-3"><span className="rounded-xl border border-indigo-100 bg-white p-2.5 text-indigo-600"><ShieldCheck size={20} aria-hidden="true" /></span><div><p className="text-xs font-medium text-slate-500">Role:</p><h3 className="mt-1 font-bold text-slate-900">{roleFor(row.role).name}</h3></div></div><DemoStatus value={row.status} /></div>
+        <dl className="grid gap-4 border-y border-slate-200/70 py-4 text-sm sm:grid-cols-2"><div><dt className="text-xs font-medium text-slate-500">Scope:</dt><dd className="mt-1 break-words font-medium text-slate-800"><AssignmentScope assignment={row} state={state} /></dd></div><div><dt className="text-xs font-medium text-slate-500">Assigned:</dt><dd className="mt-1 font-medium text-slate-800">{row.assignedAt ? new Date(row.assignedAt).toLocaleString('en-GB') : 'Not recorded'}</dd></div>{row.revokedAt && <div><dt className="text-xs font-medium text-slate-500">Revoked:</dt><dd className="mt-1 text-slate-800">{new Date(row.revokedAt).toLocaleString('en-GB')}</dd></div>}</dl>
         {row.status === 'Active' ? <div className="flex flex-wrap gap-4"><ActionButton className="text-sm font-semibold text-red-700" onClick={() => { setRevoking(row.id); setReason(''); setError('') }}>Revoke role</ActionButton><ActionButton disabled={officer.status !== 'Active'} className="text-sm font-semibold text-indigo-600 disabled:opacity-40" onClick={async () => { try { await dispatchDemo({ type: 'session', value: { role: row.role, churchId: row.churchId || state.session.churchId, departmentId: row.departmentId || state.session.departmentId, assignmentId: row.id } }); navigate('/cdsdac/dashboard') } catch (cause) { setError(cause.message) } }}>Preview this assignment</ActionButton></div> : <p className="text-sm text-slate-500">Reason: {row.revokeReason}</p>}
         {revoking === row.id && <ActionForm className="space-y-3 rounded-lg bg-red-50 p-4" onSubmit={async event => { event.preventDefault(); try { if (!await dispatchDemo({ type: 'assignment.revoke', assignmentId: row.id, reason })) { setError('Unable to revoke role.'); return } setRevoking(''); setError(''); setMessage('role revoked. Other assignments are unchanged; the Audit Log records this change.') } catch (cause) { setError(cause.message) } }}><p className="text-sm text-red-900">Revoke only this role and scope? Other roles for the officer stay intact.</p><DemoField label="revocation reason"><textarea required className={demoControl} value={reason} onChange={event => setReason(event.target.value)} /></DemoField><div className="flex gap-3"><ActionButton className="rounded-lg bg-red-700 px-4 py-2 text-sm font-semibold text-white">Confirm revocation</ActionButton><ActionButton type="button" className={demoSecondary} onClick={() => setRevoking('')}>Cancel</ActionButton></div></ActionForm>}
       </article>)}
@@ -120,15 +127,65 @@ export function OfficerDetail() {
   return officer ? <OfficerRecord key={officer.id} officer={officer} /> : <DemoPage title="Officer not found" description="This  officer account is unavailable."><Link to="/cdsdac/officers" className={demoSecondary}>Back to officers</Link></DemoPage>
 }
 
+export function AddRoleAssignment() {
+  const state = useDemo()
+  const navigate = useNavigate()
+  const [officerId, setOfficerId] = useState('')
+  const officers = state.officers.filter(officer => officer.status === 'Active')
+  const officer = officers.find(row => row.id === officerId)
+  if (state.session.role !== 'system-admin') return <DemoRestricted />
+  return <DemoPage title="Add role assignment" description="Choose an officer, then assign a responsibility and its district, congregation or department scope.">
+    <Link className="inline-flex items-center gap-2 text-sm font-semibold text-indigo-600" to="/cdsdac/assignments"><ArrowLeft size={16} />Role Assignments</Link>
+    <section className="max-w-3xl space-y-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-8">
+      <div><p className="text-[10px] font-bold uppercase tracking-widest text-indigo-600">New responsibility</p><h2 className="mt-1 text-xl font-bold text-slate-900">Assign a role</h2></div>
+      <DemoField label="Select officer"><select aria-label="Select officer" className={demoControl} value={officerId} onChange={event => setOfficerId(event.target.value)}><option value="">Choose an active officer</option>{officers.map(row => <option key={row.id} value={row.id}>{officerName(state, row)} · {row.email}</option>)}</select></DemoField>
+      {!officers.length && <DemoEmpty text="No active officers are available for a role assignment." />}
+      {officer ? <div className="border-t border-slate-100 pt-6"><AssignmentEditor key={officer.id} officer={officer} onClose={saved => navigate(saved ? `/cdsdac/assignments/officers/${encodeURIComponent(officer.id)}` : '/cdsdac/assignments')} /></div> : <p className="rounded-xl bg-indigo-50 p-4 text-sm leading-relaxed text-indigo-800">Select an officer to choose their role and scope.</p>}
+    </section>
+  </DemoPage>
+}
+
+export function OfficerRoles() {
+  const state = useDemo()
+  const { id } = useParams()
+  const [editing, setEditing] = useState(null)
+  const [adding, setAdding] = useState(false)
+  const [revoking, setRevoking] = useState('')
+  const [reason, setReason] = useState('')
+  const [error, setError] = useState('')
+  const officer = state.officers.find(row => row.id === id)
+  if (state.session.role !== 'system-admin') return <DemoRestricted />
+  if (!officer) return <DemoPage title="Officer unavailable" description="This officer is not available for role management."><Link className={demoSecondary} to="/cdsdac/assignments">Back to Role Assignments</Link></DemoPage>
+  const assignments = state.assignments.filter(row => row.officerId === officer.id)
+  return <DemoPage title="Manage officer roles" description="Assign responsibilities, change scopes and revoke roles for this officer." actions={<ActionButton className={demoButton} disabled={officer.status !== 'Active'} onClick={() => setAdding(true)}><Plus size={16} />Assign additional role</ActionButton>}>
+    <Link className="inline-flex items-center gap-2 text-sm font-semibold text-indigo-600" to="/cdsdac/assignments"><ArrowLeft size={16} />Role Assignments</Link>
+    <section className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-indigo-100 bg-indigo-50 p-6"><div><p className="text-[10px] font-bold uppercase tracking-widest text-indigo-600">Managing responsibilities for</p><h2 className="mt-2 text-xl font-bold text-slate-900">{officerName(state, officer)}</h2><p className="mt-1 break-all text-sm text-slate-500">{officer.email}</p></div><span className="rounded-xl bg-white px-4 py-3 text-sm font-semibold text-indigo-700">{assignments.filter(row => row.status === 'Active').length} active roles</span></section>
+    <DemoNotice error message={error} />
+    {!assignments.length && <DemoEmpty text="No roles assigned. Use Assign additional role to add a responsibility." />}
+    <div className="grid items-start gap-5 lg:grid-cols-2">{assignments.map(row => <article key={row.id} className="space-y-5 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+      <div className="flex items-start justify-between gap-3"><span className="rounded-xl bg-indigo-50 p-3 text-indigo-600"><ShieldCheck size={22} /></span><DemoStatus value={row.status} /></div>
+      <dl className="space-y-4"><div><dt className="text-xs text-slate-500">Role:</dt><dd className="mt-1 font-bold text-slate-900">{roleFor(row.role).name}</dd></div><div><dt className="text-xs text-slate-500">Scope:</dt><dd className="mt-1 text-sm font-medium text-slate-700"><AssignmentScope assignment={row} state={state} /></dd></div></dl>
+      {row.status === 'Active' ? <div className="flex flex-wrap gap-3 border-t border-slate-100 pt-4"><ActionButton className={demoSecondary} onClick={() => setEditing(row)}>Edit role and scope</ActionButton><ActionButton className="rounded-lg px-3 py-2 text-sm font-semibold text-red-700 hover:bg-red-50" onClick={() => { setRevoking(row.id); setReason(''); setError('') }}>Revoke role</ActionButton></div> : <p className="text-sm text-slate-500">Revocation reason: {row.revokeReason || 'Not recorded'}</p>}
+      {revoking === row.id && <ActionForm className="space-y-3 rounded-xl bg-red-50 p-4" onSubmit={async event => {
+        event.preventDefault()
+        const saved = await dispatchDemo({ type: 'assignment.revoke', assignmentId: row.id, reason })
+        if (saved) { setRevoking(''); setReason('') } else setError('Unable to revoke this role. Please check the error above.')
+      }}><DemoField label="Reason for revoking this role"><textarea required className={demoControl} value={reason} onChange={event => setReason(event.target.value)} /></DemoField><div className="flex flex-wrap gap-3"><ActionButton className="rounded-lg bg-red-700 px-4 py-2 text-sm font-semibold text-white">Confirm revocation</ActionButton><ActionButton type="button" className={demoSecondary} onClick={() => setRevoking('')}>Cancel</ActionButton></div></ActionForm>}
+    </article>)}</div>
+    {editing && <AssignmentForm officer={officer} assignment={editing} onClose={() => setEditing(null)} />}
+    {adding && <AssignmentForm officer={officer} onClose={() => setAdding(false)} />}
+  </DemoPage>
+}
+
 export function RoleAssignments() {
   const state = useDemo()
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState('Active')
   const rows = state.assignments.filter(row => {
     const officer = state.officers.find(item => item.id === row.officerId)
-    return (!status || row.status === status) && `${officerName(state, officer)} ${roleFor(row.role).name} ${assignmentScope(row, state)}`.toLowerCase().includes(search.toLowerCase())
+    return (!status || row.status === status) && `${officerName(state, officer)} ${roleFor(row.role).name} ${assignmentScope(row, state)} ${assignmentScopeDetails(row, state)}`.toLowerCase().includes(search.toLowerCase())
   })
-  return <DemoPage title="Role Assignments" description="One officer may have several roles. Each assignment has its own district, congregation or department scope." actions={<Link to="/cdsdac/officers" className={demoButton}>Choose an officer to assign a role</Link>}><div className="flex flex-wrap gap-3"><input className={`${demoControl} max-w-md`} aria-label="Search role assignments" value={search} onChange={event => setSearch(event.target.value)} placeholder="Search officer, role or scope…" /><select aria-label="Filter assignment status" className={`${demoControl} max-w-44`} value={status} onChange={event => setStatus(event.target.value)}><option>Active</option><option>Revoked</option><option value="">All assignments</option></select></div>
-    {rows.length ? <DemoTable headings={['officer', 'Role', 'Scope', 'Status', 'Manage']}>{rows.map(row => { const officer = state.officers.find(item => item.id === row.officerId); return <tr key={row.id}><td className="px-5 py-4"><p className="font-semibold">{officerName(state, officer)}</p>{officer.status === 'Suspended' && <p className="text-xs text-amber-700">account suspended</p>}</td><td className="px-5 py-4">{roleLabel(row, state)}</td><td className="max-w-xs whitespace-normal px-5 py-4">{assignmentScope(row, state)}</td><td className="px-5 py-4"><DemoStatus value={row.status} /></td><td className="px-5 py-4"><Link to={`/cdsdac/officers/${encodeURIComponent(row.officerId)}`} className="font-semibold text-indigo-600">Manage officer roles</Link></td></tr> })}</DemoTable> : <DemoEmpty text="No role assignments match these filters." />}
+  return <DemoPage title="Role Assignments" description="One officer may have several roles. Each assignment has its own district, congregation or department scope." actions={<Link to="/cdsdac/assignments/new" className={demoButton}><Plus size={16} /> Add role assignment</Link>}><div className="flex flex-wrap gap-3"><input className={`${demoControl} max-w-md`} aria-label="Search role assignments" value={search} onChange={event => setSearch(event.target.value)} placeholder="Search officer, role or scope…" /><select aria-label="Filter assignment status" className={`${demoControl} max-w-44`} value={status} onChange={event => setStatus(event.target.value)}><option>Active</option><option>Revoked</option><option value="">All assignments</option></select></div>
+    {rows.length ? <DemoTable headings={['officer', 'Role', 'Scope', 'Status', 'Manage']}>{rows.map(row => { const officer = state.officers.find(item => item.id === row.officerId); return <tr key={row.id}><td className="px-5 py-4"><p className="font-semibold">{officerName(state, officer)}</p>{officer.status === 'Suspended' && <p className="text-xs text-amber-700">account suspended</p>}</td><td className="px-5 py-4">{roleLabel(row, state)}</td><td className="max-w-xs whitespace-normal px-5 py-4"><AssignmentScope assignment={row} state={state} /></td><td className="px-5 py-4"><DemoStatus value={row.status} /></td><td className="px-5 py-4"><Link to={`/cdsdac/assignments/officers/${encodeURIComponent(row.officerId)}`} className="font-semibold text-indigo-600">Manage roles</Link></td></tr> })}</DemoTable> : <DemoEmpty text="No role assignments match these filters." />}
   </DemoPage>
 }

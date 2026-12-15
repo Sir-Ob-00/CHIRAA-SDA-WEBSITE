@@ -11,6 +11,7 @@ export const demoRoles = [
 ]
 export const roleFor = role => demoRoles.find(item => item.id === role) || demoRoles[0]
 export const isLocalRole = role => ['church', 'local-department'].includes(roleFor(role).scope)
+export const roleScopeLabel = role => roleFor(role).scope === 'system' ? 'System Wide' : isLocalRole(role) ? 'Local Church' : 'District'
 export const isDepartmentRole = role => ['district-department', 'local-department'].includes(roleFor(role).scope)
 export const isDistrictScope = role => ['system', 'district', 'district-department'].includes(roleFor(role).scope)
 export const legacyRoles = { district: 'system-admin', church: 'local-church-clerk', department: 'local-department-leader' }

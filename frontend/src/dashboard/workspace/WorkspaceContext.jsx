@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { apiRequest, newIdempotencyKey, queryString } from '../../api/client'
 import { useAuth } from '../auth/AuthContext'
+import { normalizeAuditEntry } from '../demo/auditModel'
 
 /* eslint-disable react-refresh/only-export-components */
 const WorkspaceContext = createContext(null)
@@ -67,13 +68,13 @@ async function data(path, options) {
 }
 
 export async function loadWorkspace(account, assignment) {
-  const [districts, congregations, departments, reportingPeriods, reportingQuarters, site, notifications, contentAssignments] = await Promise.all([
+  const [districts, congregations, departments, reportingPeriods, reportingQuarters, workspaceSettings, notifications, contentAssignments] = await Promise.all([
     data('/districts'),
     data(`/congregations${queryString({ districtId: assignment.districtId })}`),
     data('/departments'),
     data('/reporting-periods'),
     data('/reporting-quarters'),
-    data('/public/site'),
+    data('/me/workspace-settings'),
     data('/me/notifications'),
     data('/me/content-assignments'),
   ])
@@ -140,7 +141,6 @@ export async function loadWorkspace(account, assignment) {
     add('contentAssignments', '/content-assignments')
     add('assignments', '/role-assignments')
     add('audit', '/audit-events')
-    add('settings', '/settings')
     add('finance', `/finance/entries${queryString({ churchId: assignment.churchId, periodId: activePeriod })}`)
   }
   if (role === 'system-admin' || contentAssignments.length) {
@@ -170,7 +170,7 @@ export async function loadWorkspace(account, assignment) {
     reportingQuarters,
     notifications,
     contentAssignments,
-    settings: { districtLabel: site.districtLabel, supportEmail: site.contactEmail },
+    settings: workspaceSettings,
   }
   for (const [key, value] of loaded) {
     if (key === 'clerkCompilation') result.clerkCompilation = value
@@ -191,7 +191,7 @@ export async function loadWorkspace(account, assignment) {
   }
   result.programmes = result.programmes.map(row => ({ ...row, churchId: row.scope === 'district' ? 'district' : row.churchId }));
   result.reports = result.reports.map(row => ({ ...row, churchId: row.churchId || 'district' }));
-  result.audit = result.audit.map(row => ({ ...row, at: row.createdAt, actor: row.actorId, summary: row.summary || row.action }));
+  result.audit = result.audit.map(row => normalizeAuditEntry(row, result.officers));
   return result
 }
 
@@ -251,8 +251,9 @@ export async function persist(action, workspace, refresh) {
     case 'member': {
       const { id, revision, ...value } = action.value
       const payload = {
+        ...value,
         churchId: value.churchId || session.churchId,
-        departmentId: value.departmentId || session.departmentId || workspace.departments[0]?.id,
+        departmentId: Object.hasOwn(value, 'departmentId') ? value.departmentId : session.departmentId || null,
         name: value.name, email: value.email, status: value.status, joinedOn: value.joinedOn, notes: value.notes,
       }
       const response = id
@@ -368,9 +369,11 @@ export async function persist(action, workspace, refresh) {
       outcome = camelize(response.data);
       break
     }
-    case 'department.create': {
+    case 'department.create':
+    case 'department.update': {
       const { name, fullName, notes, color } = action.value
-      const response = await apiRequest('/departments', { method: 'POST', body: { name, fullName, notes, color } })
+      const editing = action.type === 'department.update'
+      const response = await apiRequest(editing ? `/departments/${encodeURIComponent(action.value.id)}` : '/departments', { method: editing ? 'PATCH' : 'POST', body: { name, fullName, notes, color }, ...(editing ? { headers: { 'If-Match': `"rev-${action.value.revision || 1}"` } } : {}) })
       outcome = camelize(response.data)
       break
     }
@@ -403,6 +406,13 @@ export async function persist(action, workspace, refresh) {
     case 'assignment.revoke':
       await apiRequest(`/role-assignments/${encodeURIComponent(action.assignmentId)}/revoke`, { method: 'POST', body: { reason: action.reason } })
       break
+    case 'period.create':
+    case 'period.update': {
+      const editing = action.type === 'period.update'
+      const response = await apiRequest(editing ? `/reporting-periods/${encodeURIComponent(action.value.id)}` : '/reporting-periods', { method: editing ? 'PATCH' : 'POST', body: editing ? { status: action.value.status } : action.value })
+      outcome = camelize(response.data)
+      break
+    }
     case 'settings.save':
       await apiRequest('/settings', { method: 'PATCH', body: { districtLabel: action.value.districtLabel, supportEmail: action.value.supportEmail, showReminders: !!action.value.showReminders } })
       break

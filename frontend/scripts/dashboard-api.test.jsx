@@ -7,6 +7,10 @@ import { loadWorkspace, persist } from '../src/dashboard/workspace/WorkspaceCont
 import { navigationFor } from '../src/dashboard/demo/navigation';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { WebsiteAccessStatus } from '../src/dashboard/pages/admin/WebsitePermissions';
+import { roleScopeLabel } from '../src/dashboard/demo/roleConfig';
+import { assignmentScopeDetails } from '../src/dashboard/demo/adminModel';
+import { reportingReminder } from '../src/dashboard/demo/reportingReminder';
+import { congregationFigures } from '../src/dashboard/demo/clerkModel';
 
 async function main() {
   const dom = new JSDOM('<div id="root"></div>', { url: 'http://localhost:5173', pretendToBeVisual: true });
@@ -18,6 +22,7 @@ async function main() {
   window.HTMLDialogElement.prototype.close = function () { this.removeAttribute('open'); };
   const { createRoot } = await import('react-dom/client');
   const roles = ['system-admin', 'district-pastor', 'district-clerk', 'local-church-clerk', 'district-treasury', 'local-treasurer', 'district-department-leader', 'local-department-leader'];
+  assert.deepEqual(roles.map(roleScopeLabel), ['System Wide', 'District', 'District', 'Local Church', 'District', 'Local Church', 'District', 'Local Church']);
   let assignment;
   let calls = [];
   const officer = { id: 'officer', name: 'Test Officer', email: 'officer@example.com', status: 'Active', congregation_id: null, notes: null, revision: 3 };
@@ -31,6 +36,11 @@ async function main() {
   const church = { id: 'central', name: 'Central Church', district_id: 'chiraa', status: 'Active', meeting_times: [] };
   const department = { id: 'ay', name: 'AY', full_name: 'Adventist Youth', status: 'Active' };
   const departments = [department];
+  let workspaceSettings = { districtLabel: 'Chiraa District', supportEmail: 'support@example.com', showReminders: true };
+  const reportingPeriods = [{ id: '2026-12', label: 'December 2026', starts_on: '2026-12-01', ends_on: '2026-12-31', status: 'Open' }];
+  assert.match(reportingReminder({ settings: workspaceSettings, session: { periodId: '2026-12' }, reportingPeriods: [{ id: '2026-12', label: 'December 2026', endsOn: '2026-12-31', status: 'Open' }] }, new Date('2026-12-28')), /in 3 days/);
+  assert.equal(reportingReminder({ settings: { showReminders: false } }, new Date('2026-12-28')), null);
+  assert.equal(congregationFigures({ members: [{ churchId: 'central', joinedOn: '2027-04-01', status: 'Active' }], attendance: [], transfers: [], baptisms: [], reportingQuarters: [{ id: '2027-Q2', startsOn: '2027-04-01', endsOn: '2027-06-30' }] }, 'central', '2027-Q2').registeredMembers, 1);
   const respond = (data, meta) => ({ ok: true, status: 200, headers: { get: () => null }, json: async () => ({ data, ...(meta ? { meta } : {}) }) });
   globalThis.fetch = async (url, options = {}) => {
     const parsed = new URL(url, 'http://localhost');
@@ -41,6 +51,22 @@ async function main() {
       departments.push(created);
       return respond(created);
     }
+    if (path.startsWith('/departments/') && options.method === 'PATCH') {
+      const index = departments.findIndex(row => path === `/departments/${row.id}`);
+      assert.ok(index >= 0);
+      departments[index] = { ...departments[index], ...JSON.parse(options.body), revision: departments[index].revision + 1 };
+      return respond(departments[index]);
+    }
+    if (path === '/settings' && options.method === 'PATCH') { workspaceSettings = { ...workspaceSettings, ...JSON.parse(options.body) }; return respond(workspaceSettings); }
+    if (path === '/reporting-periods' && options.method === 'POST') {
+      const body = JSON.parse(options.body);
+      const row = { ...body, label: 'February 2027', starts_on: `${body.id}-01`, ends_on: `${body.id}-28` };
+      reportingPeriods.push(row); return respond(row);
+    }
+    if (path.startsWith('/reporting-periods/') && options.method === 'PATCH') {
+      const row = reportingPeriods.find(period => path.endsWith(period.id));
+      Object.assign(row, JSON.parse(options.body)); return respond(row);
+    }
     if (options.method && options.method !== 'GET') return respond({ id: 'server-created-id', ...JSON.parse(options.body || '{}'), revision: 2 });
     if (path === '/auth/session') return respond({ officer });
     if (path === '/me') return respond(officer);
@@ -50,14 +76,21 @@ async function main() {
     if (path === '/districts') return respond([{ id: 'chiraa', name: 'Chiraa District' }]);
     if (path === '/congregations') return respond([church]);
     if (path === '/departments') return respond(departments);
-    if (path === '/reporting-periods') return respond([{ id: '2026-12', label: 'December 2026', status: 'Open' }]);
+    if (path === '/reporting-periods') return respond(reportingPeriods);
     if (path === '/reporting-quarters') return respond([{ id: '2026-Q4', label: 'Q4 2026' }]);
     if (path === '/public/site' || path === '/settings') return respond({ districtLabel: 'Chiraa District', supportEmail: 'support@example.com', showReminders: true });
+    if (path === '/me/workspace-settings') return respond(workspaceSettings);
     if (path === '/officers') {
       if (parsed.searchParams.get('page') === '2') return respond([{ ...officer, id: 'second' }], { page: 2, pageSize: 1, total: 2 });
       return respond([officer], { page: 1, pageSize: 1, total: 2 });
     }
     if (path === '/dashboard/overview') return respond({ cards: {} });
+    if (path === '/audit-events') return respond([
+      { id: 'audit-update', action: 'Department updated', entity_type: 'Department', entity_id: 'ay', actor_id: 'officer', created_at: '2026-12-15T08:00:00Z', before_values: { name: 'Youth', notes: null }, after_values: { name: 'Adventist Youth', notes: 'Youth programmes' } },
+      { id: 'audit-create', action: 'Department created', entity_type: 'Department', entity_id: 'health', actor_id: 'officer', created_at: '2026-12-15T07:00:00Z', before_values: null, after_values: { name: 'Health', settings: { enabled: true } } },
+      { id: 'audit-sparse', action: 'Account activated', changes: null },
+      { id: 'audit-legacy', action: 'Role changed', changes: [{ field: 'status', before: 'Active', after: 'Revoked' }] },
+    ]);
     if (path.includes('pastor-reports')) return respond({ clerkReports: [], treasuryReports: [] });
     if (path.includes('clerk-compilation')) return respond({ rows: [], totals: {}, average: 0, coverage: '0/0', reports: [] });
     if (path.includes('treasury-consolidation')) return respond({ rows: [], figures: {}, totals: {}, coverage: '0/0' });
@@ -71,6 +104,7 @@ async function main() {
       assignment = { id: `assignment-${role}`, officerId: officer.id, role, districtId: 'chiraa', churchId: role.startsWith('local-') ? 'central' : null, departmentId: role.includes('department-leader') ? 'ay' : null, status: 'Active' };
       const state = await loadWorkspace({ officer, context: { periodId: '2026-12' }, assignments: [assignment] }, assignment);
       assert.equal(state.session.role, role);
+      if (role === 'local-department-leader') assert.equal(assignmentScopeDetails(assignment, state), 'Central Church · AY');
       if (role === 'system-admin') assert.equal(state.officers.length, 2, 'All API pages must be loaded');
       const routes = navigationFor(role, state).flatMap(group => group.items).filter(item => item.path && !item.path.startsWith('wcm')).map(item => item.path);
       for (const route of [...new Set([...routes, 'profile', 'notifications', ...(role === 'system-admin' ? ['officers/officer'] : [])])]) {
@@ -84,6 +118,64 @@ async function main() {
           assert.ok(document.querySelector('main'), `${role}: ${route} should load`);
           assert.ok(!document.body.textContent.includes('Loading live records'), `${role}: ${route} must finish loading`);
           assert.ok(!document.body.textContent.includes('Unsupported action'), `${role}: ${route}`);
+          if (role === 'system-admin' && route === 'settings') {
+            for (const section of ['workspace', 'reporting', 'people', 'structure', 'website', 'appearance', 'activity']) assert.ok(document.getElementById(`settings-${section}`));
+            assert.ok(!document.querySelector('main').textContent.includes('demo settings'));
+            const setInput = async (element, value) => act(async () => {
+              Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(element, value);
+              element.dispatchEvent(new window.Event('input', { bubbles: true }));
+            });
+            const workspaceForm = document.querySelector('#settings-workspace form');
+            await setInput(workspaceForm.querySelector('input'), 'Chiraa Administration');
+            await act(async () => workspaceForm.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true })));
+            assert.equal(workspaceSettings.districtLabel, 'Chiraa Administration');
+            assert.match(document.querySelector('aside').textContent, /Chiraa Administration/);
+            const monthInput = document.querySelector('input[aria-label="New reporting month"]');
+            await setInput(monthInput, '2027-02');
+            await act(async () => monthInput.closest('form').dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true })));
+            assert.ok(document.querySelector('select[aria-label="Status for February 2027"]'));
+            const periodStatus = document.querySelector('select[aria-label="Status for February 2027"]');
+            await act(async () => { periodStatus.value = 'Open'; periodStatus.dispatchEvent(new window.Event('change', { bubbles: true })); });
+            await act(async () => periodStatus.closest('form').dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true })));
+            assert.equal(reportingPeriods.find(period => period.id === '2027-02').status, 'Open');
+            const checkboxes = document.querySelectorAll('#settings-appearance input[type="checkbox"]');
+            await act(async () => checkboxes[1].click());
+            assert.equal(JSON.parse(window.localStorage.getItem('chiraa.dashboard.appearance')).showWatermark, false);
+            assert.ok(!document.querySelector('main').parentElement.querySelector('img[aria-hidden="true"]'));
+            await act(async () => [...document.querySelectorAll('#settings-appearance button')].find(button => button.textContent === 'Restore appearance defaults').click());
+            assert.equal(JSON.parse(window.localStorage.getItem('chiraa.dashboard.appearance')).showWatermark, true);
+          }
+          if (role === 'system-admin' && route === 'audit') {
+            assert.equal(document.querySelectorAll('main article').length, 4, 'Audit events with and without change lists render');
+            assert.match(document.querySelector('main').textContent, /Before: Youth/);
+            assert.match(document.querySelector('main').textContent, /After: Adventist Youth/);
+            assert.match(document.querySelector('main').textContent, /After: Health/);
+            assert.match(document.querySelector('main').textContent, /Youth programmes/);
+            assert.match(document.querySelector('main').textContent, /Account activated/);
+            assert.match(document.querySelector('main').textContent, /Time not recorded/);
+            assert.ok(!document.querySelector('main').textContent.includes('Invalid Date'));
+            assert.ok(state.audit.every(entry => Array.isArray(entry.changes)));
+          }
+          if (role === 'system-admin' && route === 'assignments') {
+            const manageLink = document.querySelector('main a[href="/cdsdac/assignments/officers/officer"]');
+            assert.ok(manageLink, 'Role management stays within Role Assignments');
+            await act(async () => manageLink.click());
+            assert.equal(document.querySelector('h1').textContent, 'Manage officer roles');
+            assert.ok([...document.querySelectorAll('main button')].some(button => button.textContent === 'Edit role and scope'));
+            assert.ok(!document.querySelector('main [aria-label="Personal details"]'), 'Role management does not open the account profile');
+            assert.ok(!document.querySelector('main [aria-label="Website access"]'), 'Website grants remain in user account management');
+            assert.ok(![...document.querySelectorAll('main button')].some(button => button.textContent === 'Edit account'));
+            await act(async () => document.querySelector('main a[href="/cdsdac/assignments"]').click());
+            await act(async () => document.querySelector('main a[href="/cdsdac/assignments/new"]').click());
+            assert.equal(document.querySelector('h1').textContent, 'Add role assignment');
+            const officerSelect = document.querySelector('select[aria-label="Select officer"]');
+            assert.ok(officerSelect, 'Adding a role starts with an officer picker, not the user account page');
+            await act(async () => { officerSelect.value = 'officer'; officerSelect.dispatchEvent(new window.Event('change', { bubbles: true })); });
+            assert.ok(document.querySelector('select[aria-label="Role"]'));
+            assert.ok(document.querySelector('select[aria-label="Department scope"]'));
+            assert.ok(!document.querySelector('input[type="email"]'));
+            assert.ok(![...document.querySelectorAll('button')].some(button => button.textContent === 'Save account'));
+          }
           if (role === 'system-admin' && route === 'departments') {
             const addButton = [...document.querySelectorAll('button')].find(button => button.textContent.includes('Add department'));
             assert.ok(addButton, 'Administrators can add departments');
@@ -110,6 +202,23 @@ async function main() {
             assert.deepEqual(JSON.parse(createCall.options.body), { name: 'Health', fullName: 'Health Ministries', notes: 'Community health outreach.', color: '#7c3aed' });
             assert.match(document.querySelector('main').textContent, /Health Ministries/);
             assert.match(document.querySelector('main').textContent, /Community health outreach/);
+            await act(async () => [...document.querySelectorAll('button')].find(button => button.textContent === 'Edit department').click());
+            const editDepartmentForm = document.querySelector('dialog form');
+            assert.equal(editDepartmentForm.querySelectorAll('input')[0].value, 'Health');
+            assert.equal(editDepartmentForm.querySelector('input[aria-label="Violet"]').checked, true);
+            await setValue(editDepartmentForm.querySelectorAll('input')[0], 'Health & Wellness');
+            await setValue(editDepartmentForm.querySelectorAll('input')[1], 'Health and Wellness Ministry');
+            await setValue(editDepartmentForm.querySelector('textarea'), 'Updated outreach description.');
+            await act(async () => editDepartmentForm.querySelector('input[aria-label="Emerald"]').click());
+            await act(async () => editDepartmentForm.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true })));
+            const editDepartmentCall = calls.findLast(call => call.path === '/departments/server-created-department' && call.options.method === 'PATCH');
+            assert.deepEqual(JSON.parse(editDepartmentCall.options.body), { name: 'Health & Wellness', fullName: 'Health and Wellness Ministry', notes: 'Updated outreach description.', color: '#047857' });
+            assert.equal(editDepartmentCall.options.headers['If-Match'], '"rev-1"');
+            assert.match(document.querySelector('main').textContent, /Health and Wellness Ministry/);
+            await act(async () => document.querySelector('main a[href="/cdsdac/departments"]').click());
+            const updatedCard = [...document.querySelectorAll('main article')].find(card => card.textContent.includes('Health & Wellness'));
+            assert.equal(updatedCard.style.getPropertyValue('--department-color'), '#047857');
+            assert.ok(updatedCard.querySelector('button[aria-label="Edit Health & Wellness"]'));
           }
           if (role === 'system-admin' && route === 'officers/officer') {
             const grantButton = [...document.querySelectorAll('button')].find(button => button.textContent === 'Grant WCM access');

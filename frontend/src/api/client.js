@@ -43,7 +43,7 @@ export async function apiRequest(path, { method = 'GET', body, headers = {}, sig
     throw new ApiError(error.message || `Request failed (${response.status}).`, {
       status: response.status,
       code: error.code,
-      details: error.details,
+      details: error.details || error.fields,
       requestId: error.requestId,
     })
   }

@@ -28,7 +28,7 @@ export default function DashboardSidebar({ open = true, onNavigate, onClose }) {
   const groups = navigationFor(session.role, state)
   const handleNavigate = event => { if (!event.defaultPrevented) onNavigate?.() }
   return <aside className="sidebar flex h-full min-h-0 w-full flex-col bg-indigo-800 text-white" aria-label="Dashboard sidebar">
-    <div className="flex shrink-0 items-center gap-3 border-b border-indigo-700 p-4"><ChurchLogo variant="white" className="h-10 w-10 shrink-0 object-contain" />{open && <span className="min-w-0 flex-1 text-sm font-bold leading-snug">{CHURCH_NAME}</span>}<ActionButton type="button" aria-label="Close navigation" onClick={onClose} className="rounded-lg p-1 hover:bg-indigo-700 lg:hidden"><X size={20} /></ActionButton></div>
+    <div className="flex shrink-0 items-center gap-3 border-b border-indigo-700 p-4"><ChurchLogo variant="white" className="h-10 w-10 shrink-0 object-contain" />{open && <span className="min-w-0 flex-1 text-sm font-bold leading-snug">{state.settings.districtLabel || CHURCH_NAME}</span>}<ActionButton type="button" aria-label="Close navigation" onClick={onClose} className="rounded-lg p-1 hover:bg-indigo-700 lg:hidden"><X size={20} /></ActionButton></div>
     <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
       <DemoRoleSwitcher compact={!open} />
       <nav aria-label="Dashboard" className="space-y-5 p-3">

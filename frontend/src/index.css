@@ -181,6 +181,11 @@
 }
 .dashboard-app button:disabled { cursor: not-allowed; }
 .dashboard-app button[aria-busy="true"] { cursor: wait; }
+.dashboard-reduce-motion *, .dashboard-reduce-motion *::before, .dashboard-reduce-motion *::after {
+  animation: none !important;
+  transition: none !important;
+  scroll-behavior: auto !important;
+}
 @keyframes sidebar-heartbeat {
   0%, 35%, 100% { transform: scale(1); box-shadow: 0 0 0 0 #34d39900; }
   12%, 25% { transform: scale(1.25); box-shadow: 0 0 0 5px #34d39925; }

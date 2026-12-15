@@ -7,6 +7,11 @@ import { Navigate, Routes, Route, useLocation, Outlet } from 'react-router-dom';
 import Login from './pages/Login';
 import Dashboard from './pages/Dashboard';
 import Members, { MemberDetails } from './pages/Members';
+import MemberEditor from './membership/MemberEditor';
+import ImportUpload from './membership/ImportUpload';
+import ImportHistory from './membership/ImportHistory';
+import ImportReview from './membership/ImportReview';
+import MemberDocumentPage from './membership/MemberDocumentPage';
 import Events from './pages/Events';
 import Finance from './pages/Finance';
 import Ministries from './pages/Ministries';
@@ -18,7 +23,7 @@ import Programmes from './pages/Programmes';
 import { Churches } from './pages/Ministries';
 import DashboardLayout from './components/DashboardLayout';
 import { Notifications, Profile, ReportingPeriods } from './pages/SharedScreens';
-import { OfficerDetail, OfficerDirectory, RoleAssignments, UserAccounts } from './pages/admin/Accounts';
+import { AddRoleAssignment, OfficerDetail, OfficerDirectory, OfficerRoles, RoleAssignments, UserAccounts } from './pages/admin/Accounts';
 import { CongregationDetail } from './pages/admin/Congregations';
 import { AdminSettings, AuditLog, DepartmentDetail } from './pages/admin/SystemPages';
 import { Attendance, Baptisms, MembershipTransfers, TransferTracker } from './pages/clerk/LocalRecords';
@@ -62,6 +67,12 @@ function AppRoutes() {
         <Route path="/churches" element={<AuthenticatedView component={Churches} />} />
         <Route path="/churches/:id" element={<AuthenticatedView component={CongregationDetail} />} />
         <Route path="/members" element={<AuthenticatedView component={Members} />} />
+        <Route path="/members/new" element={<AuthenticatedView component={MemberEditor} />} />
+        <Route path="/members/:id/edit" element={<AuthenticatedView component={MemberEditor} />} />
+        <Route path="/members/imports" element={<AuthenticatedView component={ImportHistory} />} />
+        <Route path="/members/imports/new" element={<AuthenticatedView component={ImportUpload} />} />
+        <Route path="/members/imports/:id" element={<AuthenticatedView component={ImportReview} />} />
+        <Route path="/members/documents/:id" element={<AuthenticatedView component={MemberDocumentPage} />} />
         <Route path="/members/:id" element={<AuthenticatedView component={MemberDetails} />} />
         <Route path="/baptisms" element={<AuthenticatedView component={Baptisms} />} />
         <Route path="/transfers" element={<AuthenticatedView component={MembershipTransfers} />} />
@@ -97,6 +108,8 @@ function AppRoutes() {
         <Route path="/users" element={<AuthenticatedView component={UserAccounts} />} />
         <Route path="/users/:id" element={<AuthenticatedView component={OfficerDetail} />} />
         <Route path="/assignments" element={<AuthenticatedView component={RoleAssignments} />} />
+        <Route path="/assignments/new" element={<AuthenticatedView component={AddRoleAssignment} />} />
+        <Route path="/assignments/officers/:id" element={<AuthenticatedView component={OfficerRoles} />} />
         <Route path="/audit" element={<AuthenticatedView component={AuditLog} />} />
         <Route path="/settings" element={<AuthenticatedView component={AdminSettings} />} />
         <Route path="/periods" element={<AuthenticatedView component={ReportingPeriods} />} />

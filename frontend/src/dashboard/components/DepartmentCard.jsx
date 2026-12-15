@@ -1,8 +1,9 @@
-import { ArrowUpRight, Layers } from 'lucide-react'
+import { ArrowUpRight, Layers, Pencil } from 'lucide-react'
+import { ActionButton } from './ActionControls'
 import { Link } from 'react-router-dom'
 import { departmentColor } from '../demo/departmentColors'
 
-export default function DepartmentCard({ department, metrics = [], to, linkLabel = 'View department', preview = false }) {
+export default function DepartmentCard({ department, metrics = [], to, linkLabel = 'View department', preview = false, onEdit }) {
   const color = departmentColor(department)
   const initials = (department.name || 'Department').split(/\s+/).slice(0, 2).map(word => word[0]).join('').toUpperCase()
   return <article className="group flex h-full min-w-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition-shadow hover:shadow-lg hover:shadow-slate-200/60" style={{ '--department-color': color }}>
@@ -21,6 +22,7 @@ export default function DepartmentCard({ department, metrics = [], to, linkLabel
       <div className="mt-5 border-t border-slate-100 pt-4">{!preview && to
         ? <Link to={to} className="flex items-center justify-between gap-3 rounded-md text-sm font-semibold text-[var(--department-color)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-indigo-600"><span className="flex items-center gap-2"><Layers size={15} />{linkLabel}</span><ArrowUpRight size={18} className="transition-transform motion-safe:group-hover:-translate-y-0.5 motion-safe:group-hover:translate-x-0.5" /></Link>
         : <span className="flex items-center justify-between text-sm font-semibold text-[var(--department-color)]"><span>View department</span><ArrowUpRight size={18} /></span>}</div>
+      {!preview && onEdit && <ActionButton type="button" onClick={onEdit} aria-label={`Edit ${department.name}`} className="mt-4 inline-flex items-center justify-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50"><Pencil size={14} />Edit department</ActionButton>}
     </div>
   </article>
 }
