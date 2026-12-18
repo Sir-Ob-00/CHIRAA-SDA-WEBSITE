@@ -35,7 +35,10 @@ export async function processNextMembershipImport() {
     if(job) {
       const message=error.status?error.message:'Automatic extraction could not finish. Retry or use manual review; the original document is preserved.'
       const updated=await pool.query("UPDATE membership_import_jobs SET status='Failed',processing_message=$1,locked_until=NULL,lease_token=NULL,updated_at=NOW(),revision=revision+1 WHERE id=$2 AND lease_token=$3 AND status='Processing' RETURNING id",[message,job.id,job.lease_token])
-      if(updated.rowCount)await workerAudit(job,'Document extraction failed',{code:error.code || 'EXTRACTION_FAILED'})
+      if(updated.rowCount) {
+        await pool.query("UPDATE membership_documents SET processing_status='Failed' WHERE id=$1",[job.document_id])
+        await workerAudit(job,'Document extraction failed',{code:error.code || 'EXTRACTION_FAILED'})
+      }
     } else if(error.code!=='42P01')throw error
     return false
   } finally {if(heartbeat)clearInterval(heartbeat);running=false}

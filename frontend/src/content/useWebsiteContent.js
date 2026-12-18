@@ -39,6 +39,10 @@ export function refreshWebsiteContent(force = false) {
 export function useWebsiteContent() {
   useEffect(() => {
     refreshWebsiteContent().catch(() => {})
+    const refresh=()=>{if(document.visibilityState!=='hidden' && !pendingLoad && Date.now()-loadedAt>1000)refreshWebsiteContent(true).catch(()=>{})}
+    window.addEventListener('focus',refresh)
+    document.addEventListener('visibilitychange',refresh)
+    return()=>{window.removeEventListener('focus',refresh);document.removeEventListener('visibilitychange',refresh)}
   }, [])
   return useSyncExternalStore(subscribeContent, getContent, () => defaultContent)
 }

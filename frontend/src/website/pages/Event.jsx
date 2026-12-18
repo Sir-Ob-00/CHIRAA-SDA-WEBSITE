@@ -4,6 +4,7 @@ import { ContentLink } from '../components/PublicPage';
 import { allEvents, eventPath } from './Events/eventDetails';
 import EventMedia from './Events/EventMedia';
 import NotFound from './NotFound';
+import EventSchedule from '../components/EventSchedule';
 
 export default function Event() {
   const content = useWebsiteContent();
@@ -17,7 +18,7 @@ export default function Event() {
         <div className="mx-auto max-w-6xl">
           <Link to="/events" className="font-button text-sm text-church-gold hover:underline">Back to all events</Link>
           <h1 className="mt-6 font-title text-4xl sm:text-5xl">{event.title}</h1>
-          {(event.date || event.time) && <p className="mt-5 font-body">{[event.date, event.time].filter(Boolean).join(' · ')}</p>}
+          <EventSchedule event={event} className="mt-5"/>
         </div>
       </header>
       <div className="mx-auto max-w-6xl space-y-10 px-5 py-14 sm:px-8">

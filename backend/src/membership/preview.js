@@ -23,7 +23,7 @@ export async function renderDocumentPage(buffer,mime,index=1) {
   for(const key of ['DOMMatrix','ImageData','Path2D'])globalThis[key] ||= canvasModule[key]
   const pdfjs=await import('pdfjs-dist/legacy/build/pdf.mjs')
   const packageRoot=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../..')
-  const pdf=await pdfjs.getDocument({data:new Uint8Array(buffer),isEvalSupported:false,standardFontDataUrl:path.join(packageRoot,'node_modules/pdfjs-dist/standard_fonts/')}).promise
+  const pdf=await pdfjs.getDocument({data:new Uint8Array(buffer),isEvalSupported:false,standardFontDataUrl:path.join(packageRoot,'node_modules/pdfjs-dist/standard_fonts/').replaceAll('\\','/')}).promise
   try {
     if(index>pdf.numPages)throw new ApiError(404,'NOT_FOUND','Document page not found.')
     const page=await pdf.getPage(index),original=page.getViewport({scale:1}),scale=Math.min(2.5,1800/original.width,2600/original.height),viewport=page.getViewport({scale}),canvas=canvasModule.createCanvas(Math.ceil(viewport.width),Math.ceil(viewport.height))

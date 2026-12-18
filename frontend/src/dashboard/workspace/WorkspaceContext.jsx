@@ -436,17 +436,15 @@ export function WorkspaceProvider({ children }) {
   const [status, setStatus] = useState('idle')
   const [error, setError] = useState('')
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async ({ background = false } = {}) => {
     if (!account || !assignment) return
-    setStatus('loading')
-    setError('')
+    if (!background) { setStatus('loading'); setError('') }
     try {
       const next = await loadWorkspace(account, assignment)
       setState(next)
       setStatus('ready')
     } catch (cause) {
-      setError(cause.message)
-      setStatus('error')
+      if (!background) { setError(cause.message); setStatus('error') }
       throw cause
     }
   }, [account, assignment])

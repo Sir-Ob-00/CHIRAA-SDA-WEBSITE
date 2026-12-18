@@ -8,6 +8,7 @@ export const defaultContent = resolveStaticImages(extendManagedContent({
   customPages: [],
   home: homeDefaults,
   ...publicPageDefaults,
+  events: { ...publicPageDefaults.events, date:'', time:'', venue:'', includeHeaderAsCard: false, sections:publicPageDefaults.events.sections.map(card=>({...card,date:'',time:'',venue:''})) },
   navbar: navigationDefaults,
   footer: {
     churchName: 'Chiraa SDA District', subtitle: 'Seventh-day Adventist Church', logo: '/logos/Church logo white.png',
@@ -25,7 +26,7 @@ export const defaultContent = resolveStaticImages(extendManagedContent({
 }))
 
 export const wcmSections = [
-  { id: 'home', label: 'Home', path: '/', note: 'Edit the hero, event title strip content, welcome, events, sermons, verse, ministries, gallery, worship and giving.' },
+  { id: 'home', label: 'Home', path: '/', note: 'Edit the hero, event title strip content, welcome, events, sermons, verse, ministries, gallery, worship and announcement.' },
   { id: 'about', label: 'About', path: '/about' },
   { id: 'departments', label: 'Departments', path: '/departments' },
   { id: 'youth', label: 'Youth Ministries', path: '/departments/youth', department: true },

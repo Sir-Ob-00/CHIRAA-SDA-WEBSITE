@@ -25,7 +25,7 @@ export default function ImportUpload() {
     <DemoNotice error message={error}/>
     <ActionForm className="space-y-6" onSubmit={async event=>{
       event.preventDefault();if(!file){setError('Choose a completed membership form.');return}setError('');setProgress(0);uploadController.current=new AbortController()
-      try{const job=await uploadMembershipForm(file,churchId,setProgress,uploadController.current.signal);navigate(`/cdsdac/members/imports/${job.id}${rotation?`?rotation=${rotation}`:''}`)}catch(cause){setError(cause.message)}finally{setProgress(null)}
+      try{const job=await uploadMembershipForm(file,churchId,setProgress,uploadController.current.signal,rotation);navigate(`/cdsdac/members/imports/${job.id}${rotation?`?rotation=${rotation}`:''}`)}catch(cause){setError(cause.message)}finally{setProgress(null)}
     }}>
       <label className="block max-w-lg space-y-2 text-sm font-semibold text-slate-700"><span>Local congregation *</span><select aria-label="Import congregation" required disabled={state.session.role==='local-church-clerk'||progress!==null} className={demoControl} value={churchId} onChange={event=>setChurchId(event.target.value)}><option value="">Choose a congregation</option>{state.congregations.map(church=><option key={church.id} value={church.id}>{church.name}</option>)}</select></label>
       <div onDragOver={event=>{event.preventDefault();setDragging(true)}} onDragLeave={()=>setDragging(false)} onDrop={event=>{event.preventDefault();setDragging(false);if(progress===null)select(event.dataTransfer.files[0])}} className={`space-y-4 rounded-2xl border-2 border-dashed p-6 text-center sm:p-10 ${dragging?'border-indigo-400 bg-indigo-50':'border-slate-300 bg-white'}`}>

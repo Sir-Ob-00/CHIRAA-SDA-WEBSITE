@@ -17,7 +17,7 @@ const shape = {
   ...Object.fromEntries(dateFields.map(key => [key, date])),
   ...Object.fromEntries(Object.entries(selections).map(([key, options]) => [key, z.union([z.enum(options), z.literal(''), z.null()]).optional().transform(value => value || null)])),
   name: nullableText(500), churchId: z.string().min(1).max(200).optional(), departmentId: nullableText(200),
-  email: z.union([z.string().trim().email(), z.literal(''), z.null()]).optional().transform(value => value || null),
+  email: z.string().trim().nullable().optional().refine(value=>!value || z.email().safeParse(value).success,'Enter a valid email address, such as name@example.com, or leave this field blank.').transform(value => value || null),
   status: z.enum(['Active','Inactive']).optional(), registrationState: z.enum(['Draft','Complete','Legacy']).optional(),
   notes: nullableText(100000), commentsObservations: nullableText(100000),
   churchOfficesHeld: z.array(officeSchema).optional(),

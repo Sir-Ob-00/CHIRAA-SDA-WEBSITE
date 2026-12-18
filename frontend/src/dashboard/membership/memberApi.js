@@ -1,7 +1,7 @@
 import { apiRequest, apiUrl, ApiError } from '../../api/client'
 import { camelizeMember } from './memberModel'
 
-export async function memberRequest(path,options) {const result=await apiRequest(`/members${path}`,options);return {...result,data:camelizeMember(result?.data)}}
+export async function memberRequest(path,options) {const result=await apiRequest(`/members${path}`,options);return result===null?null:{...result,data:camelizeMember(result?.data)}}
 export async function documentBlob(path,signal) {
   const response=await fetch(apiUrl(`/members${path}`),{credentials:'include',signal})
   if(!response.ok){let error;try{error=(await response.json()).error}catch{ /* The HTTP status remains available. */ }throw new ApiError(error?.message || `Document request failed (${response.status}).`,{status:response.status,details:error?.fields})}
@@ -26,10 +26,10 @@ export async function downloadMemberDocument(path,filename,{print=false}={}) {
     }
   } catch(error){printWindow?.close();throw error}
 }
-export function uploadMembershipForm(file,churchId,onProgress,signal) {
+export function uploadMembershipForm(file,churchId,onProgress,signal,rotation=0) {
   return new Promise((resolve,reject)=>{
     const xhr=new XMLHttpRequest(),body=new FormData()
-    body.append('file',file);body.append('churchId',churchId)
+    body.append('file',file);body.append('churchId',churchId);body.append('rotation',String(rotation))
     xhr.open('POST',apiUrl('/members/imports'));xhr.withCredentials=true
     xhr.upload.onprogress=event=>{if(event.lengthComputable)onProgress?.(Math.round(event.loaded/event.total*100))}
     xhr.onload=()=>{let result;try{result=JSON.parse(xhr.responseText)}catch{reject(new Error('The server returned an unreadable upload response.'));return}if(xhr.status<200||xhr.status>=300)reject(new ApiError(result.error?.message || 'Upload failed.',{status:xhr.status,details:result.error?.fields}));else resolve(camelizeMember(result.data))}

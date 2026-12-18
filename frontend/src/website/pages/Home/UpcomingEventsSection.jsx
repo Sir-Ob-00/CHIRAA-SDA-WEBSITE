@@ -2,9 +2,9 @@ import UpcomingEventCard from './UpcomingEventCard';
 import { Link } from 'react-router-dom';
 import { useState } from 'react';
 
-export default function UpcomingEventsSection({ content }) {
+export default function UpcomingEventsSection({ content, events }) {
   const [active, setActive] = useState(0);
-  const eventKeys = ['campMeeting', 'pathfinderHomecoming', 'sabbathWorship'];
+  const eventKeys = events || ['campMeeting', 'pathfinderHomecoming', 'sabbathWorship'].map(key=>content.upcomingEvents[key]);
   return (
     <section className="py-16 bg-church-beige-light">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -14,8 +14,8 @@ export default function UpcomingEventsSection({ content }) {
         </div>
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8 mb-8">
           {eventKeys.map((key, index) => (
-            <div key={key} className={index === active ? 'block' : 'hidden md:block'}>
-              <UpcomingEventCard event={content.upcomingEvents[key]} />
+            <div key={key.title} className={index === active ? 'block' : 'hidden md:block'}>
+              <UpcomingEventCard event={key} />
             </div>
           ))}
         </div>

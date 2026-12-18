@@ -1,6 +1,6 @@
-export default function EventTitlesSlider({ content }) {
-  const events = content.upcomingEvents;
-  const titles = [events.campMeeting.title, events.pathfinderHomecoming.title, events.sabbathWorship.title];
+export default function EventTitlesSlider({ content, events }) {
+  const upcoming = content.upcomingEvents;
+  const titles = (events || [upcoming.campMeeting, upcoming.pathfinderHomecoming, upcoming.sabbathWorship]).map(event=>event.title);
 
   return (
     <section aria-label="Upcoming event titles" className="event-titles-slider overflow-hidden border-y border-church-beige-dark bg-church-beige py-5 text-church-blue">

@@ -13,7 +13,7 @@ async function pdfReader(buffer) {
   const canvas=await import('@napi-rs/canvas')
   for(const name of ['DOMMatrix','ImageData','Path2D'])if(!globalThis[name])globalThis[name]=canvas[name]
   const pdfjs=await import('pdfjs-dist/legacy/build/pdf.mjs')
-  return pdfjs.getDocument({data:new Uint8Array(buffer),isEvalSupported:false,useSystemFonts:true,standardFontDataUrl:path.join(packageRoot,'node_modules/pdfjs-dist/standard_fonts/')}).promise
+  return pdfjs.getDocument({data:new Uint8Array(buffer),isEvalSupported:false,useSystemFonts:true,standardFontDataUrl:path.join(packageRoot,'node_modules/pdfjs-dist/standard_fonts/').replaceAll('\\','/')}).promise
 }
 
 async function directFields(buffer) {
@@ -57,7 +57,7 @@ async function renderedPages(buffer,mime) {
   const pdf=await pdfReader(buffer),canvasModule=await import('@napi-rs/canvas'),images=[]
   try {
     for(let index=1;index<=pdf.numPages;index++) {
-      const page=await pdf.getPage(index),viewport=page.getViewport({scale:2.5}),canvas=canvasModule.createCanvas(Math.ceil(viewport.width),Math.ceil(viewport.height))
+      const page=await pdf.getPage(index),base=page.getViewport({scale:1}),viewport=page.getViewport({scale:Math.min(2.5,1800/base.width,2600/base.height)}),canvas=canvasModule.createCanvas(Math.ceil(viewport.width),Math.ceil(viewport.height))
       await page.render({canvasContext:canvas.getContext('2d'),viewport}).promise
       images.push(canvas.toBuffer('image/png'))
       page.cleanup()

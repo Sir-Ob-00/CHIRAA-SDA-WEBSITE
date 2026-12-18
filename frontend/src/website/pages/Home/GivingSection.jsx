@@ -1,8 +1,8 @@
 import { Link } from 'react-router-dom';
 
-export default function GivingSection({ content }) {
+export default function AnnouncementSection({ content }) {
   return (
-    <section className="py-16 bg-church-olive">
+    <section aria-label="Announcement" className="py-16 bg-church-olive">
       <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
         <h2 className="text-3xl md:text-4xl font-bold font-title text-church-text-light mb-4"> {content.giving.heading} </h2>
         <p className="text-lg font-body text-church-text-light opacity-90 mb-8"> {content.giving.paragraph} </p>

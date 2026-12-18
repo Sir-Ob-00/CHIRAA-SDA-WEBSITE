@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
-import { Users, HeartHandshake, Handshake } from 'lucide-react';
 
-export default function MinistriesSection({ content }) {
+
+export default function MinistriesSection({ content, ministries }) {
   return (
     <section className="py-16 bg-church-beige-light">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -13,8 +13,8 @@ export default function MinistriesSection({ content }) {
           {/* Youth Ministry */}
           <div className="bg-church-beige rounded-xl shadow-lg p-6 hover:shadow-xl transition-all duration-300 transform hover:-translate-y-1">
             <div className="text-center mb-4">
-              <div className="w-16 h-16 bg-church-blue rounded-full mx-auto mb-4 flex items-center justify-center">
-                <Users size={28} className="text-church-text-light" aria-hidden="true" />
+              <div className="w-28 h-28 bg-white rounded-xl p-3 mx-auto mb-4 flex items-center justify-center">
+                <img src={ministries.youth.logo} alt={`${content.ministries.youth.title} logo`} loading="lazy" className="h-full w-full object-contain" />
               </div>
               <h3 className="text-xl font-bold font-subtitle text-church-text-dark mb-2"> {content.ministries.youth.title} </h3>
             </div>
@@ -27,8 +27,8 @@ export default function MinistriesSection({ content }) {
           {/* Women's Ministry */}
           <div className="bg-church-beige rounded-xl shadow-lg p-6 hover:shadow-xl transition-all duration-300 transform hover:-translate-y-1 hidden md:block">
             <div className="text-center mb-4">
-              <div className="w-16 h-16 bg-church-gold rounded-full mx-auto mb-4 flex items-center justify-center">
-                <HeartHandshake size={28} className="text-church-text-dark" aria-hidden="true" />
+              <div className="w-28 h-28 bg-white rounded-xl p-3 mx-auto mb-4 flex items-center justify-center">
+                <img src={ministries.women.logo} alt={`${content.ministries.women.title} logo`} loading="lazy" className="h-full w-full object-contain" />
               </div>
               <h3 className="text-xl font-bold font-subtitle text-church-text-dark mb-2"> {content.ministries.women.title} </h3>
             </div>
@@ -41,8 +41,8 @@ export default function MinistriesSection({ content }) {
           {/* Men's Ministry */}
           <div className="bg-church-beige rounded-xl shadow-lg p-6 hover:shadow-xl transition-all duration-300 transform hover:-translate-y-1 hidden md:block">
             <div className="text-center mb-4">
-              <div className="w-16 h-16 bg-church-olive rounded-full mx-auto mb-4 flex items-center justify-center">
-                <Handshake size={28} className="text-church-text-light" aria-hidden="true" />
+              <div className="w-28 h-28 bg-white rounded-xl p-3 mx-auto mb-4 flex items-center justify-center">
+                <img src={ministries.men.logo} alt={`${content.ministries.men.title} logo`} loading="lazy" className="h-full w-full object-contain" />
               </div>
               <h3 className="text-xl font-bold font-subtitle text-church-text-dark mb-2"> {content.ministries.men.title} </h3>
             </div>

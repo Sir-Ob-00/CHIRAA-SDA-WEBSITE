@@ -11,8 +11,9 @@ import { findDuplicates } from './duplicates.js'
 import { generateMemberPdf } from './pdf.js'
 import { getImport, reviewImport, uploadMembershipImport } from './imports.js'
 import { readDocument, safeFilename } from './storage.js'
-import { toCamel } from './fields.js'
+import { toCamel, textFields, dateFields, selections, snake } from './fields.js'
 import { documentMetadata, renderDocumentPage } from './preview.js'
+import { deleteMember } from './deletion.js'
 
 export const memberRecordsRouter=express.Router()
 memberRecordsRouter.use(requireMembership,(req,res,next)=>{req.idempotencyKey=req.get('Idempotency-Key');res.set('Cache-Control','private, no-store');next()})
@@ -29,7 +30,7 @@ memberRecordsRouter.get('/forms/blank.pdf',asyncHandler(async(req,res)=>{
 
 memberRecordsRouter.post('/duplicates',asyncHandler(async(req,res)=>{
   const input=z.object({surname:z.string().optional().nullable(),givenNames:z.string().optional().nullable(),name:z.string().optional().nullable(),membershipId:z.string().optional().nullable(),dateOfBirth:z.string().optional().nullable(),email:z.string().optional().nullable(),phone:z.string().optional().nullable(),churchId:z.string().optional(),excludeId:z.string().optional()}).parse(req.body)
-  if(input.dateOfBirth && !/^\d{4}-\d{2}-\d{2}$/.test(input.dateOfBirth))throw new ApiError(422,'VALIDATION_ERROR','Use an ISO birth date for duplicate checking.')
+    if(input.dateOfBirth && (!/^\d{4}-\d{2}-\d{2}$/.test(input.dateOfBirth) || Number.isNaN(Date.parse(input.dateOfBirth)) || new Date(input.dateOfBirth).toISOString().slice(0,10)!==input.dateOfBirth))throw new ApiError(422,'VALIDATION_ERROR','Use a valid ISO birth date for duplicate checking.')
   res.json({data:toCamel(await findDuplicates(pool,req,input,input.excludeId))})
 }))
 
@@ -55,7 +56,8 @@ memberRecordsRouter.get('/imports',asyncHandler(async(req,res)=>{
 
 memberRecordsRouter.post('/imports',(req,res,next)=>upload.single('file')(req,res,error=>next(error?.code==='LIMIT_FILE_SIZE'?new ApiError(413,'DOCUMENT_SIZE','The document exceeds the configured upload size.'):error)),asyncHandler(async(req,res)=>{
   const churchId=z.string().min(1).parse(req.body.churchId || req.assignment.church_id)
-  const result=await uploadMembershipImport(req,req.file,churchId)
+    const rotation=z.coerce.number().pipe(z.union([z.literal(0),z.literal(90),z.literal(180),z.literal(270)])).parse(req.body.rotation || 0)
+    const result=await uploadMembershipImport(req,req.file,churchId,rotation)
   res.status(result.reused?200:201).json({data:result})
 }))
 memberRecordsRouter.get('/imports/:importId',asyncHandler(async(req,res)=>{const job=await getImport(pool,req,req.params.importId);setRevision(res,job.revision);res.json({data:toCamel(job)})}))
@@ -132,7 +134,13 @@ async function listQuery(req,{exporting=false}={}) {
 }
 memberRecordsRouter.get('/export.csv',asyncHandler(async(req,res)=>{
   const {rows}=await listQuery(req,{exporting:true})
-  const columns=['membership_id','surname','given_names','maiden_name','date_of_birth','gender','marital_status','occupation','education','prior_church_affiliation','date_of_baptism','baptized_by','date_of_acceptance','date_accepted_in_local_church','date_left_local_church','reason_for_leaving','name','phone','email','church_id','department_id','status','registration_state','joined_on','notes']
+    const columns=[...new Set([...textFields,...dateFields,...Object.keys(selections)].map(snake).concat(['name','email','church_id','department_id','status','registration_state','notes','emergency_contact','church_offices_held']))]
+    if(rows.length) {
+      const offices=await pool.query('SELECT * FROM member_office_history WHERE member_id=ANY($1::text[]) AND removed_at IS NULL ORDER BY position,created_at',[rows.map(row=>row.id)])
+      const grouped=new Map()
+      for(const office of offices.rows){if(!grouped.has(office.member_id))grouped.set(office.member_id,[]);grouped.get(office.member_id).push(office)}
+      for(const row of rows){row.church_offices_held=JSON.stringify(grouped.get(row.id) || []);row.emergency_contact=JSON.stringify(row.emergency_contact || {})}
+    }
   const cell=value=>{let text=value instanceof Date?value.toISOString().slice(0,10):String(value??'');if(/^[=+@\-\t\r]/.test(text))text=`'${text}`;return `"${text.replaceAll('"','""')}"`}
   const csv=[columns.map(cell).join(','),...rows.map(row=>columns.map(column=>cell(row[column])).join(','))].join('\r\n')
   await membershipAudit(pool,req,'Members exported','Member export','CSV',req.query.churchId || req.assignment.church_id || null,{count:rows.length})
@@ -147,6 +155,10 @@ memberRecordsRouter.get('/:memberId/record.pdf',asyncHandler(async(req,res)=>{
   const bytes=await generateMemberPdf({member,church:church.name,organization:settings.rows[0]?.district_label})
   await membershipAudit(pool,req,'Member record downloaded','Member',member.id,row.church_id)
   res.set({'Content-Type':'application/pdf','Content-Disposition':`${req.query.inline==='true'?'inline':'attachment'}; filename="FF03-Member-Record-${String(member.membershipId || member.id).replace(/[^a-zA-Z0-9_-]/g,'_')}.pdf"`}).send(bytes)
+}))
+memberRecordsRouter.delete('/:memberId',asyncHandler(async(req,res)=>{
+  await withTransaction(client=>deleteMember(client,req,req.params.memberId))
+  res.status(204).end()
 }))
 for(const action of ['archive','restore'])memberRecordsRouter.post(`/:memberId/${action}`,asyncHandler(async(req,res)=>{
   const reason=z.string().trim().min(1).max(2000).parse(req.body.reason)

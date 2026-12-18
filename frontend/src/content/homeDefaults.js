@@ -175,11 +175,11 @@ export const homeDefaults = resolveStaticImages({
     "visitLabel": "Plan Your Visit"
   },
   "giving": {
-    "heading": "Support Our Ministry",
-    "paragraph": "Your generous giving helps us continue our mission of sharing God's love and serving our community.",
-    "link": "/donate",
-    "buttonLabel": "Give Online",
+      "heading": "Announcement",
+      "paragraph": "Stay informed about district news, upcoming activities and important church notices.",
+      "link": "/events",
+      "buttonLabel": "View announcements",
     "link2": "/contact",
-    "buttonLabel2": "Other Ways to Give"
+      "buttonLabel2": "Contact the church"
   }
 })

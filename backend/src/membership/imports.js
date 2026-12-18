@@ -15,7 +15,7 @@ export async function getImport(client,req,id,{lock=false}={}) {
   return result.rows[0]
 }
 
-export async function uploadMembershipImport(req,file,churchId) {
+export async function uploadMembershipImport(req,file,churchId,rotation=0) {
   if(!file)throw new ApiError(422,'DOCUMENT_REQUIRED','Choose a completed PDF, JPEG or PNG form.')
   let stored
   try {
@@ -27,7 +27,7 @@ export async function uploadMembershipImport(req,file,churchId) {
       if(existing.rowCount)return {...toCamel(await getImport(client,req,existing.rows[0].id)),reused:true}
       const importId=randomUUID(),documentId=randomUUID()
       stored=await storeDocument(documentId,file.buffer)
-      await client.query("INSERT INTO membership_import_jobs (id,district_id,church_id,file_hash,uploaded_by) VALUES ($1,$2,$3,$4,$5)",[importId,church.district_id,churchId,hash,req.auth.officerId])
+      await client.query("INSERT INTO membership_import_jobs (id,district_id,church_id,file_hash,uploaded_by,rotation) VALUES ($1,$2,$3,$4,$5,$6)",[importId,church.district_id,churchId,hash,req.auth.officerId,rotation])
       await client.query('INSERT INTO membership_documents (id,import_job_id,church_id,original_filename,storage_provider,storage_identifier,mime_type,file_size,file_hash,uploaded_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',[documentId,importId,churchId,safeFilename(file.originalname),stored.provider,stored.identifier,type.mime,file.buffer.length,hash,req.auth.officerId])
       await client.query('UPDATE membership_import_jobs SET document_id=$1 WHERE id=$2',[documentId,importId])
       await membershipAudit(client,req,'Membership form uploaded','Membership import',importId,churchId,{documentId,mimeType:type.mime,bytes:file.buffer.length})

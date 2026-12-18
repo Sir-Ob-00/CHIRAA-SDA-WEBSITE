@@ -52,9 +52,16 @@ async function main() {
     managed.about.story.description = 'Updated district story'
     managed.about.localChurches[0].title = 'Updated local church'
     managed.women.leader.name = 'Updated leader name'
+    managed.women.logo='/images/test-women-logo.png'
+    managed.departments.sections.find(card=>card.linkUrl==='/departments/women').image='/images/old-thumbnail.jpg'
     managed.women.sections[0].description = 'Updated women mission'
     managed.women.resources[0].links[0].url = 'https://example.com/resource'
     await act(async () => setContentFromApi({ sections: managed }))
+    await render('/departments')
+    const womenCard=[...document.querySelectorAll('main article')].find(card=>card.querySelector('a[href="/departments/women"]'))
+    assert.equal(womenCard.querySelector('img').getAttribute('src'),managed.women.logo)
+    assert.ok(womenCard.querySelector('img').className.includes('object-contain'))
+    await unmount()
     await render('/about')
     assert.ok(document.body.textContent.includes('Updated district story'))
     assert.ok(document.body.textContent.includes('Updated local church'))
@@ -71,6 +78,25 @@ async function main() {
     await fill(document.querySelector('input[type="search"]'), 'Sabbath')
     assert.equal(document.querySelectorAll('main article').length, 1)
     await unmount()
+    const campContent=structuredClone(defaultContent)
+    campContent.home.verse.useDailyVerse=false
+    Object.assign(campContent.events,{title:'Synthetic Youth Camp',intro:'Synthetic camp details',includeHeaderAsCard:true,date:'23–31 December 2026',time:'9:00 AM',venue:'Synthetic camp venue'})
+    await act(async()=>setContentFromApi({sections:campContent,customPages:[]}))
+    await render('/')
+    const announcement=document.querySelector('section[aria-label="Announcement"]')
+    assert.ok(announcement.textContent.includes('Announcement'))
+    assert.ok(announcement.querySelector('a[href="/events"]'))
+    assert.ok(!announcement.textContent.includes('Give Online'))
+    assert.ok(document.querySelector('main').textContent.includes('Synthetic Youth Camp'),'Published event cards must appear on the homepage')
+    assert.ok(document.querySelector('a[href="/events/synthetic-youth-camp"]'))
+    for(const id of ['youth','women','men'])assert.ok([...document.querySelectorAll('main img')].some(image=>image.getAttribute('src')===campContent[id].logo && image.alt.includes('logo')),'Homepage ministry cards must use ministry logos')
+    for(const value of ['23–31 December 2026','9:00 AM','Synthetic camp venue'])assert.ok(document.querySelector('main').textContent.includes(value))
+    await unmount()
+    await render('/events/synthetic-youth-camp')
+    assert.ok(document.querySelector('h1').textContent.includes('Synthetic Youth Camp'))
+    for(const value of ['23–31 December 2026','9:00 AM','Synthetic camp venue'])assert.ok(document.querySelector('main').textContent.includes(value))
+    await unmount()
+    await act(async()=>setContentFromApi({sections:defaultContent,customPages:[]}))
     await render('/gallery')
     await click(document.querySelector('button[aria-label^="View photograph:"]'))
     assert.ok(document.querySelector('dialog[open]'))
