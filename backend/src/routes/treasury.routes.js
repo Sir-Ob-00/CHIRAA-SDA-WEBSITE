@@ -1,3 +1,5 @@
+import { notifyReport } from '../utils/notifications.js'
+import { pastorDistrict,pastorResourceGuard } from '../utils/pastor-scope.js'
 import express from 'express'
 import { z } from 'zod'
 import { pool, withTransaction } from '../config/db.js'
@@ -11,6 +13,7 @@ import { requireIdempotency, completeIdempotent, guardIdempotency } from '../mid
 export const treasuryRouter=express.Router()
 treasuryRouter.use(authOptional,requireAuth,loadAssignment,requireAssignment)
 registerScopeParameters(treasuryRouter)
+treasuryRouter.use(pastorResourceGuard(['treasury']))
 
 async function liveFigures(churchId,periodId){
   const entries=await pool.query('SELECT kind,amount_minor FROM treasury_entries WHERE church_id=$1 AND to_char(date,$$YYYY-MM$$)=$2',[churchId,periodId])
@@ -75,6 +78,7 @@ treasuryRouter.get('/treasury/reports',asyncHandler(async(req,res)=>{
   const role=req.assignment?.role
   if(!['local-treasurer','district-treasury','district-pastor'].includes(role)) throw new ApiError(403,'FORBIDDEN','No treasury report scope.')
   const {page,pageSize,offset}=pagination(req);const params=[];const filters=[]
+  if(pastorDistrict(req)){params.push(pastorDistrict(req));filters.push(`church_id IN (SELECT id FROM congregations WHERE district_id=$${params.length})`)}
   if(role==='local-treasurer'){params.push(req.assignment.church_id);filters.push(`church_id=$${params.length}`)}
   if(role==='district-treasury'||role==='district-pastor'){filters.push(`status<> 'Draft'`)}
   if(req.query.churchId){params.push(req.query.churchId);filters.push(`church_id=$${params.length}`)}
@@ -153,6 +157,7 @@ treasuryRouter.post('/treasury/reports/:reportId/submit',requireIdempotency,asyn
     const snapshot={figures,summary:row.summary,responseNote:body.responseNote||row.response_note||''}
     await client.query(`UPDATE treasury_reports SET status=$1,submitted_snapshot=$2::jsonb,figures=$3::jsonb,response_note=$4,submission_count=submission_count+1,revision=revision+1,updated_at=NOW() WHERE id=$5`,[status,JSON.stringify(snapshot),JSON.stringify(figures),body.responseNote||row.response_note||'',req.params.reportId])
     await client.query(`INSERT INTO treasury_report_history (report_id,action,actor_id,note,figures) VALUES ($1,$2,$3,$4,$5::jsonb)`,[req.params.reportId,status==='Resubmitted'?'Treasury report resubmitted':'Treasury report submitted',req.auth.officerId,body.responseNote||'',JSON.stringify(figures)])
+    await notifyReport(client,req,{kind:'treasury',report:row,submitted:true,status})
     await completeIdempotent(client,req.auth.officerId,'treasury-report-submit',req.idempotencyKey,'treasury-report',req.params.reportId,200)
   })
   const updated=await pool.query('SELECT * FROM treasury_reports WHERE id=$1',[req.params.reportId])
@@ -171,6 +176,7 @@ treasuryRouter.post('/treasury/reports/:reportId/review',requireIdempotency,asyn
     const status=body.outcome==='correction'?'Correction requested':'Received'
     await client.query(`UPDATE treasury_reports SET status=$1,correction_note=$2,response_note='',revision=revision+1,updated_at=NOW() WHERE id=$3`,[status,body.outcome==='correction'?body.note.trim():row.correction_note||'',req.params.reportId])
     await client.query(`INSERT INTO treasury_report_history (report_id,action,actor_id,note) VALUES ($1,$2,$3,$4)`,[req.params.reportId,status==='Received'?'Report received':'Correction requested',req.auth.officerId,body.note||''])
+    await notifyReport(client,req,{kind:'treasury',report:row,status})
     await completeIdempotent(client,req.auth.officerId,'treasury-report-review',req.idempotencyKey,'treasury-report',req.params.reportId,200)
   })
   const updated=await pool.query('SELECT * FROM treasury_reports WHERE id=$1',[req.params.reportId])
@@ -236,7 +242,7 @@ treasuryRouter.get('/districts/:districtId/treasury-consolidation',asyncHandler(
 treasuryRouter.get('/finance/entries',asyncHandler(async(req,res)=>{
   if(!['system-admin','district-pastor'].includes(req.assignment?.role)) throw new ApiError(403,'FORBIDDEN','Generic finance scope required.')
   const params=[];let where='TRUE'
-  if(req.assignment.role==='district-pastor'){/* district aggregate generic entries are not included in contributor scope */ }
+  if(pastorDistrict(req)){params.push(pastorDistrict(req));where+=` AND church_id IN (SELECT id FROM congregations WHERE district_id=$${params.length})`}
   if(req.query.churchId){params.push(req.query.churchId);where+=` AND church_id=$${params.length}`}
   if(req.query.kind){params.push(req.query.kind);where+=` AND kind=$${params.length}`}
   if(req.query.periodId){params.push(req.query.periodId);where+=` AND to_char(date,$$YYYY-MM$$)=$${params.length}`}
@@ -263,6 +269,7 @@ treasuryRouter.post('/finance/entries',requireIdempotency,asyncHandler(async(req
 treasuryRouter.get('/finance/summary',asyncHandler(async(req,res)=>{
   if(!['system-admin','district-pastor'].includes(req.assignment?.role)) throw new ApiError(403,'FORBIDDEN','Generic finance scope required.')
   const params=[];let where='TRUE'
+  if(pastorDistrict(req)){params.push(pastorDistrict(req));where+=` AND church_id IN (SELECT id FROM congregations WHERE district_id=$${params.length})`}
   if(req.query.churchId){params.push(req.query.churchId);where+=` AND church_id=$${params.length}`}
   if(req.query.periodId){params.push(req.query.periodId);where+=` AND to_char(date,$$YYYY-MM$$)=$${params.length}`}
   const result=await pool.query(`SELECT coalesce(sum(amount_minor) FILTER (WHERE kind='Income'),0) income,coalesce(sum(amount_minor) FILTER (WHERE kind='Expense'),0) expense FROM finance_entries WHERE ${where}`,params)

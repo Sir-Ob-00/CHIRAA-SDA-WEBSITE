@@ -81,7 +81,7 @@ meRouter.get('/notifications', asyncHandler(async (req, res) => {
 
 meRouter.patch('/notifications/:notificationId', asyncHandler(async (req, res) => {
   z.object({ read: z.literal(true) }).parse(req.body)
-  const result = await pool.query("UPDATE notifications SET read_at=NOW() WHERE id=$1 AND officer_id=$2 AND read_at IS NULL RETURNING *", [req.params.notificationId, req.auth.officerId])
+  const result = await pool.query("UPDATE notifications SET read_at=COALESCE(read_at,NOW()) WHERE id=$1 AND officer_id=$2 RETURNING *", [req.params.notificationId, req.auth.officerId])
   if (!result.rowCount) throw new ApiError(404, 'NOT_FOUND', 'Notification does not exist or is not visible.')
   res.json({ data: result.rows[0] })
 }))

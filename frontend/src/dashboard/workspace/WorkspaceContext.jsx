@@ -121,9 +121,9 @@ export async function loadWorkspace(account, assignment) {
     add('clerkCompilation', `/districts/${encodeURIComponent(district)}/clerk-compilation${queryString({ quarter: activeQuarter })}`)
   }
   if (role === 'district-pastor') {
-    add('clerkReports', `/districts/${encodeURIComponent(district)}/pastor-reports${queryString({ quarter: activeQuarter })}`)
+    add('clerkReports', `/districts/${encodeURIComponent(district)}/pastor-reports${queryString({ quarter: activeQuarter,periodId:activePeriod })}`)
     add('reportingStatus', `/districts/${encodeURIComponent(district)}/reporting-status${queryString({ periodId: activePeriod, quarter: activeQuarter })}`)
-    add('activity', `/districts/${encodeURIComponent(district)}/activity`)
+    add('activity', `/districts/${encodeURIComponent(district)}/activity${queryString({periodId:activePeriod})}`)
   }
   if (role === 'local-treasurer') {
     add('treasuryEntries', `/treasury/entries${queryString({ periodId: activePeriod })}`)
@@ -245,7 +245,7 @@ export async function persist(action, workspace, refresh) {
       await apiRequest('/me', { method: 'PATCH', body: { name: action.value.name } })
       break
     case 'notification-read':
-      if (action.all) await apiRequest('/me/notifications/read-all', { method: 'POST', body: { periodId: session.periodId } })
+      if (action.all) await apiRequest('/me/notifications/read-all', { method: 'POST', body: {} })
       else await apiRequest(`/me/notifications/${encodeURIComponent(action.notificationId)}`, { method: 'PATCH', body: { read: true } })
       break
     case 'member': {
@@ -457,6 +457,26 @@ export function WorkspaceProvider({ children }) {
       setError('')
     }
   }, [authStatus, assignment, refresh])
+
+  useEffect(()=>{
+    if(authStatus!=='authenticated' || !assignment || status!=='ready')return
+    const controller=new AbortController()
+    let pending=false
+    const update=async()=>{
+      if(pending || document.visibilityState==='hidden')return
+      pending=true
+      try {
+        const notifications=await data('/me/notifications',{signal:controller.signal})
+        if(!controller.signal.aborted)setState(current=>({...current,notifications,notificationRefreshError:''}))
+      } catch {
+        if(!controller.signal.aborted)setState(current=>({...current,notificationRefreshError:'Notifications could not refresh. Your existing updates are still available.'}))
+      } finally {pending=false}
+    }
+    const timer=setInterval(update,20000)
+    window.addEventListener('focus',update)
+    document.addEventListener('visibilitychange',update)
+    return()=>{controller.abort();clearInterval(timer);window.removeEventListener('focus',update);document.removeEventListener('visibilitychange',update)}
+  },[authStatus,assignment,status])
 
   const dispatch = useCallback(async action => {
     setState(current => ({ ...current, actionPending: true }))

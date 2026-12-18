@@ -1,0 +1,13 @@
+@media print {
+  .dashboard-app > .fixed { position: static !important; display: block !important; height: auto !important; overflow: visible !important; }
+  .dashboard-app > .fixed > div, .dashboard-app .isolate { display: block !important; height: auto !important; overflow: visible !important; }
+  .dashboard-app img[aria-hidden="true"] { display: none !important; }
+  .dashboard-app aside, .dashboard-app header:not(main header), .pastor-print-hide, .dashboard-app nav { display: none !important; }
+  .dashboard-app main { height: auto !important; overflow: visible !important; margin: 0 !important; padding: 0 !important; }
+  .dashboard-app main button, .dashboard-app main a { display: none !important; }
+  .dashboard-app .overflow-x-auto { overflow: visible !important; }
+  .dashboard-app table { width: 100%; white-space: normal; font-size: 10px; }
+  .dashboard-app th, .dashboard-app td { padding: 6px !important; }
+  .dashboard-app tr { break-inside: avoid; }
+  body, #root, .dashboard-app { height: auto !important; overflow: visible !important; }
+}

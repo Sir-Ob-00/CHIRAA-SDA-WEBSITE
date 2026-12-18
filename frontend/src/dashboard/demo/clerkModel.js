@@ -16,7 +16,7 @@ export const figureLabels = {
 export const averageAttendance = figures => figures.attendanceSessions ? Math.round(figures.attendanceTotal / figures.attendanceSessions * 10) / 10 : 0
 export function districtReportView(report) {
   if (!report) return report
-  return { ...report, ...(report.submittedSnapshot || {}), history: report.history.filter(entry => !['Draft saved', 'Draft prepared'].includes(entry.action)) }
+  return { ...report, ...(report.submittedSnapshot || {}), history: (Array.isArray(report.history)?report.history:[]).filter(entry => !['Draft saved', 'Draft prepared'].includes(entry.action)) }
 }
 const inQuarter = (date, quarter) => date >= quarter.start && date <= quarter.end
 export function congregationFigures(state, churchId, quarterId) {

@@ -1,3 +1,5 @@
+import { notifyReport } from '../utils/notifications.js'
+import { pastorDistrict,pastorResourceGuard } from '../utils/pastor-scope.js'
 import { currentPeriod, currentQuarter } from '../utils/reporting-period.js'
 import express from 'express'
 import { z } from 'zod'
@@ -11,6 +13,7 @@ import { requireIdempotency, completeIdempotent, guardIdempotency } from '../mid
 export const clerkRouter=express.Router()
 clerkRouter.use(authOptional,requireAuth,loadAssignment,requireAssignment)
 registerScopeParameters(clerkRouter)
+clerkRouter.use(pastorResourceGuard(['clerk']))
 
 function figuresSchema(){return z.object({openingMembers:z.number().int().nonnegative(),registeredMembers:z.number().int().nonnegative(),activeMembers:z.number().int().nonnegative(),inactiveMembers:z.number().int().nonnegative(),baptisms:z.number().int().nonnegative(),transfersIn:z.number().int().nonnegative(),transfersOut:z.number().int().nonnegative(),attendanceSessions:z.number().int().nonnegative(),attendanceTotal:z.number().int().nonnegative()}).refine(v=>v.activeMembers+v.inactiveMembers===v.registeredMembers).refine(v=>v.attendanceSessions!==0||v.attendanceTotal===0)}
 
@@ -18,6 +21,7 @@ clerkRouter.get('/clerk-reports',asyncHandler(async(req,res)=>{
   const role=req.assignment?.role
   if(!['local-church-clerk','district-clerk','district-pastor'].includes(role)) throw new ApiError(403,'FORBIDDEN','No clerk-report scope.')
   const {page,pageSize,offset}=pagination(req);const params=[];const filters=[]
+  if(pastorDistrict(req)){params.push(pastorDistrict(req));filters.push(`church_id IN (SELECT id FROM congregations WHERE district_id=$${params.length})`)}
   if(role==='local-church-clerk'){params.push(req.assignment.church_id);filters.push(`church_id=$${params.length}`)}
   if(role==='district-pastor'||role==='district-clerk'){filters.push(`status<> 'Draft'`)}
   if(req.query.churchId){params.push(req.query.churchId);filters.push(`church_id=$${params.length}`)}
@@ -93,6 +97,7 @@ clerkRouter.post('/clerk-reports/:reportId/submit',requireIdempotency,asyncHandl
     const snapshot={figures:row.figures,narrative:row.narrative,responseNote:body.responseNote||row.response_note||''}
     await client.query(`UPDATE clerk_reports SET status=$1,submitted_snapshot=$2::jsonb,response_note=$3,submission_count=submission_count+1,revision=revision+1,updated_at=NOW() WHERE id=$4`,[status,JSON.stringify(snapshot),body.responseNote||row.response_note||'',req.params.reportId])
     await client.query(`INSERT INTO clerk_report_history (report_id,action,actor_id,note,figures) VALUES ($1,$2,$3,$4,$5::jsonb)`,[req.params.reportId,status==='Resubmitted'?'Quarterly report resubmitted':'Quarterly report submitted',req.auth.officerId,body.responseNote||'',JSON.stringify(row.figures)])
+    await notifyReport(client,req,{kind:'clerk',report:row,submitted:true,status})
     await completeIdempotent(client,req.auth.officerId,'clerk-report-submit',req.idempotencyKey,'clerk-report',req.params.reportId,200)
   })
   const updated=await pool.query('SELECT * FROM clerk_reports WHERE id=$1',[req.params.reportId])
@@ -112,6 +117,7 @@ clerkRouter.post('/clerk-reports/:reportId/review',requireIdempotency,asyncHandl
     const status=body.outcome==='correction'?'Correction requested':'Received'
     await client.query(`UPDATE clerk_reports SET status=$1,correction_note=$2,response_note='',revision=revision+1,updated_at=NOW() WHERE id=$3`,[status,body.outcome==='correction'?body.note.trim():row.correction_note||'',req.params.reportId])
     await client.query(`INSERT INTO clerk_report_history (report_id,action,actor_id,note) VALUES ($1,$2,$3,$4)`,[req.params.reportId,body.outcome==='correction'?'Correction requested':'Report received',req.auth.officerId,body.note||''])
+    await notifyReport(client,req,{kind:'clerk',report:row,status})
     await completeIdempotent(client,req.auth.officerId,'clerk-report-review',req.idempotencyKey,'clerk-report',req.params.reportId,200)
   })
   const updated=await pool.query('SELECT * FROM clerk_reports WHERE id=$1',[req.params.reportId])

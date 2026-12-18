@@ -1,0 +1,67 @@
+.login-screen {
+  position: fixed;
+  inset: 0;
+  height: 100dvh;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: clamp(8px, 2vh, 24px);
+  background: #f3f1eb;
+}
+.login-shell { height: 100%; max-height: 850px; min-height: 0; grid-template-rows: minmax(0, 1fr); }
+.login-welcome { min-height: 0; }
+.login-panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: clamp(12px, 3vh, 30px) clamp(16px, 3vw, 40px);
+}
+.login-back { flex-shrink: 0; margin-bottom: clamp(8px, 2vh, 18px); }
+.login-heading { flex-shrink: 0; margin-bottom: 12px; text-align: center; }
+.login-mark { width: 40px; height: 40px; margin: 0 auto 10px; }
+.login-heading > p:first-of-type { margin-bottom: 6px; }
+.login-heading > p:last-child { margin-top: 8px; }
+.login-form { flex: 1; display: flex; flex-direction: column; min-height: 0; gap: 10px; }
+.login-form > [role] { flex-shrink: 0; padding: 10px 12px; }
+.login-triangle { flex: 1; min-height: 0; container-type: size; }
+.login-triangle-controls {
+  position: absolute;
+  top: 15%;
+  left: 16%;
+  width: 68%;
+  display: flex;
+  flex-direction: column;
+  gap: clamp(6px, 5cqh, 22px);
+}
+.login-triangle-controls input {
+  height: clamp(28px, 15cqh, 52px);
+}
+.login-triangle-controls button[type="submit"] {
+  min-height: 0;
+  height: clamp(30px, 15cqh, 48px);
+  padding-top: 4px;
+  padding-bottom: 4px;
+}
+.login-triangle-controls input + button { max-height: 100%; }
+.login-support { flex-shrink: 0; padding-top: 10px; margin-top: 6px; }
+.login-motto { flex-shrink: 0; margin-top: 10px; }
+@media (max-height: 720px) {
+  .login-mark { width: 30px; height: 30px; margin-bottom: 6px; }
+  .login-heading h1 { font-size: 28px; line-height: 1.15; }
+  .login-heading > p:last-child { font-size: 12px; line-height: 1.5; }
+  .login-support p { line-height: 1.5; }
+  .login-motto { display: none; }
+  .login-welcome > div:nth-last-child(2) { padding-top: 20px; padding-bottom: 20px; }
+}
+@media (max-height: 560px) {
+  .login-heading { margin-bottom: 6px; }
+  .login-mark, .login-heading > p { display: none; }
+  .login-back { margin-bottom: 8px; }
+  .login-support { padding-top: 6px; }
+  .login-triangle-controls { top: 10%; gap: 4px; }
+  .login-triangle-controls input { height: clamp(26px, 12cqh, 40px); }
+  .login-triangle-controls a { font-size: 11px; line-height: 14px; }
+  .login-triangle-controls button[type="submit"] { height: 28px; width: 50%; }
+  .login-welcome > div:nth-last-child(2) > p:last-child { display: none; }
+}

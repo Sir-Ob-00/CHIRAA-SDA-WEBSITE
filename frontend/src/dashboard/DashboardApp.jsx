@@ -5,6 +5,7 @@ import { PastorOverview, PastorCongregations, PastorCongregationDetail, PastorCa
 import { DepartmentAttendance } from './pages/DepartmentDashboard';
 import { Navigate, Routes, Route, useLocation, Outlet } from 'react-router-dom';
 import Login from './pages/Login';
+import { PasswordReset } from './components/PasswordSecurity';
 import Dashboard from './pages/Dashboard';
 import Members, { MemberDetails } from './pages/Members';
 import MemberEditor from './membership/MemberEditor';
@@ -58,7 +59,7 @@ function ProtectedLayout() {
 function AppRoutes() {
   return (
     <div className="dashboard-app">
-      <Routes>
+      <Routes><Route path="/reset-password" element={<PasswordReset />} />
         <Route path="/login" element={<Login />} />
         <Route path="/" element={<Navigate to="/cdsdac/dashboard" replace />} />
         <Route element={<ProtectedLayout />}>

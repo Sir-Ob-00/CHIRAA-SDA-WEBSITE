@@ -14,6 +14,8 @@ test('admins can edit one active role and scope with validation, revisions and a
   let duplicate = false, writes = 0
   const result = rows => ({ rows, rowCount: rows.length })
   const query = async (sql, params = []) => {
+    if(/pg_advisory_xact_lock/.test(sql))return result([])
+    if(/AS affects_admin/.test(sql))return result([{affects_admin:false,has_other:true}])
     if (/FROM sessions s/.test(sql)) return result([{ id: 'session', officer_id: params[0], assignment_id: params[0], officer_status: 'Active' }])
     if (/FROM role_assignments WHERE officer_id=\$1 AND status/.test(sql)) return result([{ id: params[1], role: params[1] === 'admin' ? 'system-admin' : 'district-department-leader' }])
     if (/FOR UPDATE/.test(sql)) return result(params[0] === 'target' ? [{ ...current }] : [])

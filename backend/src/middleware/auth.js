@@ -67,6 +67,10 @@ export function registerScopeParameters(router) {
     next();
   });
   router.param('churchId', (req, res, next, id) => {
+    if(req.assignment?.role==='district-pastor')return pool.query('SELECT district_id FROM congregations WHERE id=$1',[id]).then(result=>{
+      if(!req.assignment.district_id || result.rows[0]?.district_id!==req.assignment.district_id)return next(new ApiError(403,'FORBIDDEN','Congregation is outside your assigned district.'))
+      next()
+    }).catch(next)
     if (req.assignment?.church_id && req.assignment.church_id !== id) {
       return next(new ApiError(403, 'FORBIDDEN', 'Congregation is outside your active assignment.'));
     }

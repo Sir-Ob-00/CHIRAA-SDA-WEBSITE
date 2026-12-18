@@ -25,6 +25,7 @@ async function main() {
   assert.deepEqual(roles.map(roleScopeLabel), ['System Wide', 'District', 'District', 'Local Church', 'District', 'Local Church', 'District', 'Local Church']);
   let assignment;
   let calls = [];
+  let notificationRows=[];
   const officer = { id: 'officer', name: 'Test Officer', email: 'officer@example.com', status: 'Active', congregation_id: null, notes: null, revision: 3 };
   const websiteStatus = (assignments = [], grants = [], account = officer) => renderToStaticMarkup(<WebsiteAccessStatus officer={account} assignments={assignments} grants={grants} />);
   assert.match(websiteStatus(), /No website access/);
@@ -67,6 +68,8 @@ async function main() {
       const row = reportingPeriods.find(period => path.endsWith(period.id));
       Object.assign(row, JSON.parse(options.body)); return respond(row);
     }
+    if(path==='/me/notifications/read-all' && options.method==='POST'){notificationRows=notificationRows.map(row=>({...row,read_at:'2026-12-18T10:00:00Z'}));return respond(null)}
+    if(path==='/me/notifications')return respond(notificationRows);
     if (options.method && options.method !== 'GET') return respond({ id: 'server-created-id', ...JSON.parse(options.body || '{}'), revision: 2 });
     if (path === '/auth/session') return respond({ officer });
     if (path === '/me') return respond(officer);
@@ -118,6 +121,18 @@ async function main() {
           assert.ok(document.querySelector('main'), `${role}: ${route} should load`);
           assert.ok(!document.body.textContent.includes('Loading live records'), `${role}: ${route} must finish loading`);
           assert.ok(!document.body.textContent.includes('Unsupported action'), `${role}: ${route}`);
+          if(role==='system-admin' && route==='notifications'){
+            assert.ok(document.body.textContent.includes('You are all caught up'))
+            notificationRows=[{id:'synthetic-notification',title:'Programme report submitted',message:'Ready for review.',path:'/cdsdac/reports',read_at:null}]
+            await act(async()=>{window.dispatchEvent(new window.Event('focus'));await new Promise(resolve=>setTimeout(resolve,20))})
+            assert.ok(document.querySelector('[aria-label="Notifications, 1 unread"]'),'Focus refresh updates the bell count')
+            assert.ok(document.querySelector('main').textContent.includes('Programme report submitted'))
+            const markAll=[...document.querySelectorAll('main button')].find(button=>button.textContent==='Mark all as read')
+            await act(async()=>{markAll.click();await new Promise(resolve=>setTimeout(resolve,20))})
+            assert.ok(document.querySelector('[aria-label="Notifications, 0 unread"]'))
+            assert.deepEqual(JSON.parse(calls.findLast(call=>call.path==='/me/notifications/read-all').options.body),{})
+            notificationRows=[]
+          }
           if (role === 'system-admin' && route === 'settings') {
             for (const section of ['workspace', 'reporting', 'people', 'structure', 'website', 'appearance', 'activity']) assert.ok(document.getElementById(`settings-${section}`));
             assert.ok(!document.querySelector('main').textContent.includes('demo settings'));

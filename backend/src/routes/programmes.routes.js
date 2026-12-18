@@ -1,3 +1,5 @@
+import { notifyReport } from '../utils/notifications.js'
+import { pastorDistrict,pastorResourceGuard } from '../utils/pastor-scope.js'
 import { currentPeriod, currentQuarter } from '../utils/reporting-period.js'
 import express from 'express'
 import { z } from 'zod'
@@ -10,9 +12,11 @@ import { requireIdempotency,completeIdempotent,guardIdempotency } from '../middl
 export const programmesRouter=express.Router()
 programmesRouter.use(authOptional,requireAuth,loadAssignment,requireAssignment)
 registerScopeParameters(programmesRouter)
+programmesRouter.use(pastorResourceGuard(['programme','programmeReport']))
 
 programmesRouter.get('/programmes',asyncHandler(async(req,res)=>{
   const params=[];const filters=[];const role=req.assignment?.role
+  if(pastorDistrict(req)){params.push(pastorDistrict(req));filters.push(`district_id=$${params.length}`)}
   if(req.query.districtId){params.push(req.query.districtId);filters.push(`district_id=$${params.length}`)}
   if(req.query.churchId){params.push(req.query.churchId);filters.push(`church_id=$${params.length}`)}
   if(req.query.departmentId){params.push(req.query.departmentId);filters.push(`department_id=$${params.length}`)}
@@ -70,6 +74,7 @@ programmesRouter.get('/programme-reports',asyncHandler(async(req,res)=>{
   const role=req.assignment?.role;const params=[];const filters=[]
   if(!['system-admin','district-pastor','district-clerk','local-church-clerk','district-department-leader','local-department-leader'].includes(role)) throw new ApiError(403,'FORBIDDEN','No programme report scope.')
   if(['district-pastor','district-clerk'].includes(role)) filters.push("status<> 'Draft'")
+  if(pastorDistrict(req)){params.push(pastorDistrict(req));filters.push(`programme_id IN (SELECT id FROM programmes WHERE district_id=$${params.length})`)}
   if(req.query.churchId){params.push(req.query.churchId);filters.push(`church_id=$${params.length}`)}
   if(req.query.departmentId){params.push(req.query.departmentId);filters.push(`department_id=$${params.length}`)}
   if(req.query.periodId){params.push(req.query.periodId);filters.push(`month=$${params.length}`)}
@@ -152,6 +157,7 @@ programmesRouter.post('/programme-reports/:reportId/submit',requireIdempotency,a
     if(!report.rows[0].summary?.trim()||!report.rows[0].outcomes?.trim()||!report.rows[0].next_steps?.trim()) throw new ApiError(422,'VALIDATION_ERROR','Summary, outcomes and next steps are required.')
     await client.query(`UPDATE programme_reports SET status='Submitted',revision=revision+1,updated_at=NOW() WHERE id=$1`,[req.params.reportId])
     await client.query(`INSERT INTO programme_report_history (report_id,action,actor_id,note) VALUES ($1,'Submitted',$2,'')`,[req.params.reportId,req.auth.officerId])
+    await notifyReport(client,req,{kind:'programme',report:{...report.rows[0],district_id:programme.rows[0].district_id},submitted:true})
     await completeIdempotent(client,req.auth.officerId,'programme-report-submit',req.idempotencyKey,'programme-report',req.params.reportId,200)
   })
   const result=await pool.query('SELECT * FROM programme_reports WHERE id=$1',[req.params.reportId])
@@ -173,6 +179,7 @@ programmesRouter.post('/programme-reports/:reportId/review',requireIdempotency,a
     const status=body.outcome==='approve'?'Approved':'Returned'
     await client.query(`UPDATE programme_reports SET status=$1,review_note=$2,revision=revision+1,updated_at=NOW() WHERE id=$3`,[status,body.note?.trim()||null,req.params.reportId])
     await client.query(`INSERT INTO programme_report_history (report_id,action,actor_id,note) VALUES ($1,$2,$3,$4)`,[req.params.reportId,status,req.auth.officerId,body.note?.trim()||''])
+    await notifyReport(client,req,{kind:'programme',report:report.rows[0],status})
     await completeIdempotent(client,req.auth.officerId,'programme-report-review',req.idempotencyKey,'programme-report',req.params.reportId,200)
   })
   const result=await pool.query('SELECT * FROM programme_reports WHERE id=$1',[req.params.reportId])
@@ -187,10 +194,12 @@ programmesRouter.get('/departments/:departmentId/overview',asyncHandler(async(re
   let churchFilter=''
   if(role==='local-department-leader'){params.push(req.assignment.church_id);churchFilter=` AND church_id=$${params.length}`}
   if(req.query.churchId){params.push(req.query.churchId);churchFilter+=` AND church_id=$${params.length}`}
+  if(pastorDistrict(req)){params.push(pastorDistrict(req));churchFilter+=` AND district_id=$${params.length}`}
   const programmes=await pool.query(`SELECT count(*) total,count(*) FILTER (WHERE status='Completed') completed FROM programmes WHERE department_id=$1${churchFilter}`,[...params])
   const reportParams=[req.params.departmentId];let reportChurch=''
   if(role==='local-department-leader'){reportParams.push(req.assignment.church_id);reportChurch=` AND church_id=$${reportParams.length}`}
   if(req.query.churchId){reportParams.push(req.query.churchId);reportChurch+=` AND church_id=$${reportParams.length}`}
+  if(pastorDistrict(req)){reportParams.push(pastorDistrict(req));reportChurch+=` AND status<>'Draft' AND programme_id IN (SELECT id FROM programmes WHERE district_id=$${reportParams.length})`}
   reportParams.push(period||currentPeriod())
   const reports=await pool.query(`SELECT count(*) total,count(*) FILTER (WHERE status='Submitted') submitted,count(*) FILTER (WHERE status='Returned') returned,count(*) FILTER (WHERE status='Approved') approved FROM programme_reports WHERE department_id=$1${reportChurch} AND month=$${reportParams.length}`,reportParams)
   res.json({data:{departmentId:req.params.departmentId,periodId:period||null,programmes:programmes.rows[0],reports:reports.rows[0]}})
@@ -213,6 +222,7 @@ programmesRouter.get('/departments/:departmentId/attendance-summary',asyncHandle
   if(role==='local-department-leader'&&(req.assignment.department_id!==req.params.departmentId)) throw new ApiError(403,'FORBIDDEN','Department assignment required.')
   const period=req.query.periodId||currentPeriod()
   const params=[req.params.departmentId,period];let churchFilter=''
+  if(pastorDistrict(req)){params.push(pastorDistrict(req));churchFilter+=` AND status<>'Draft' AND programme_id IN (SELECT id FROM programmes WHERE district_id=$${params.length})`}
   if(role==='local-department-leader'){params.push(req.assignment.church_id);churchFilter=` AND church_id=$${params.length}`}
   if(req.query.churchId){params.push(req.query.churchId);churchFilter+=` AND church_id=$${params.length}`}
   const result=await pool.query(`SELECT coalesce(sum(attendance),0) visits,count(*) reports FROM programme_reports WHERE department_id=$1 AND month=$2${churchFilter}`,params)

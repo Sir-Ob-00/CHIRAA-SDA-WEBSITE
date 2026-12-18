@@ -1,3 +1,4 @@
+import { AdminPasswordRecovery } from '../../components/PasswordSecurity'
 import AssignmentScope from '../../components/AssignmentScope'
 import { ActionButton, ActionForm } from '../../components/ActionControls'
 import WebsitePermissions from './WebsitePermissions';
@@ -107,7 +108,7 @@ function OfficerRecord({ officer }) {
   return <DemoPage title="Officer details" description="Manage this officer account and its role assignments." actions={<><ActionButton className={demoSecondary} onClick={() => setEditing(true)}>Edit account</ActionButton><ActionButton className={demoButton} disabled={officer.status !== 'Active'} onClick={() => setAssigning(true)}><Plus size={16} /> Assign additional role</ActionButton></>}>
     <Link to="/cdsdac/users" className="inline-flex items-center gap-2 text-sm font-semibold text-indigo-600"><ArrowLeft size={16} /> User Accounts</Link><DemoNotice message={message} /><DemoNotice error message={error} />
     <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)]"><UserProfileDetails officer={officer} state={state} />
-    <WebsitePermissions officer={officer} /></div>
+    <div className="space-y-6"><WebsitePermissions officer={officer} /><AdminPasswordRecovery key={officer.id} officer={officer} currentOfficerId={state.session.officer.id}/></div></div>
     <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6"><div className="flex flex-wrap items-center justify-between gap-3"><div><p className="text-[10px] font-bold uppercase tracking-widest text-indigo-600">Responsibilities</p><h2 className="mt-1 text-lg font-bold text-slate-900">Role assignments <span className="ml-2 rounded-full bg-indigo-50 px-2.5 py-1 text-xs text-indigo-700">{assignments.filter(row => row.status === 'Active').length} active</span></h2></div><Link to={`/cdsdac/audit?entity=${encodeURIComponent(officer.id)}`} className="text-xs font-semibold text-indigo-600">View activity history</Link></div>
       {!assignments.length && <DemoEmpty text="This officer has no roles yet. Assign a role with its appropriate scope." />}
       {assignments.map(row => <article key={row.id} className="space-y-4 rounded-xl border border-slate-200 bg-slate-50/70 p-5"><div className="flex flex-wrap items-start justify-between gap-3"><div className="flex min-w-0 items-start gap-3"><span className="rounded-xl border border-indigo-100 bg-white p-2.5 text-indigo-600"><ShieldCheck size={20} aria-hidden="true" /></span><div><p className="text-xs font-medium text-slate-500">Role:</p><h3 className="mt-1 font-bold text-slate-900">{roleFor(row.role).name}</h3></div></div><DemoStatus value={row.status} /></div>

@@ -1,4 +1,4 @@
-import { congregationFigures, districtReportView, quarterForPeriod } from './clerkModel'
+import { districtReportView, quarterForPeriod } from './clerkModel'
 import { treasuryReportView } from './treasuryModel'
 
 export function pastorSummary(state, churchId, periodId = state.session.periodId) {
@@ -9,19 +9,18 @@ export function pastorSummary(state, churchId, periodId = state.session.periodId
   const reports = state.reports.filter(row => row.churchId === churchId && row.month === periodId && row.status !== 'Draft')
   const attendance = state.attendance.filter(row => row.churchId === churchId && row.date.startsWith(periodId))
   return { quarter, clerk, treasury, programmes, reports, attendance,
-    figures: clerk && clerk.status !== 'Draft' ? clerk.figures : congregationFigures(state, churchId, quarter),
-    treasuryFigures: treasury && treasury.status !== 'Draft' ? treasury.figures : null,
+    figures: clerk && clerk.status !== 'Draft' ? clerk.submittedSnapshot?.figures || null : null,
+    treasuryFigures: treasury && treasury.status !== 'Draft' ? treasury.submittedSnapshot?.figures || null : null,
   }
 }
 export function pastorProgrammes(state, periodId = state.session.periodId) {
   return state.programmes.filter(row => row.date.startsWith(periodId)).slice().sort((a, b) => a.date.localeCompare(b.date) || a.title.localeCompare(b.title))
 }
 export function pastorActivity(state, periodId = state.session.periodId) {
-  const quarter = quarterForPeriod(periodId)
-  const sources = [
-    ...state.clerkReports.filter(row => row.quarter === quarter && row.status !== 'Draft').map(row => ({ ...districtReportView(row), category: 'Clerk' })),
-    ...state.treasuryReports.filter(row => row.periodId === periodId && row.status !== 'Draft').map(row => ({ ...row, category: 'Treasury' })),
-    ...state.reports.filter(row => row.month === periodId && row.status !== 'Draft').map(row => ({ ...row, category: 'Department' })),
-  ]
-  return sources.flatMap(row => row.history.filter(entry => entry.at.startsWith(periodId) && !entry.action.toLowerCase().includes('draft')).map((entry, index) => ({ ...entry, id: `${row.category}:${row.id}:${index}`, churchId: row.churchId, category: row.category }))).sort((a, b) => b.at.localeCompare(a.at))
+  return (Array.isArray(state.activity)?state.activity:[]).map(entry=>({...entry,at:entry.createdAt || entry.at,actor:entry.actorName || entry.actor || 'Church officer',category:({clerk:'Clerk',treasury:'Treasury',programme:'Department'})[entry.category] || entry.category})).filter(entry=>entry.at?.startsWith(periodId)).sort((a,b)=>b.at.localeCompare(a.at))
+}
+export function pastorTotals(state,churchIds,periodId=state.session.periodId) {
+  const rows=churchIds.map(id=>pastorSummary(state,id,periodId))
+  const clerk=rows.filter(row=>row.figures),treasury=rows.filter(row=>row.treasuryFigures)
+  return {clerkChurchIds:churchIds.filter((id,index)=>rows[index].figures).sort().join('|'),treasuryChurchIds:churchIds.filter((id,index)=>rows[index].treasuryFigures).sort().join('|'),members:clerk.length?clerk.reduce((sum,row)=>sum+Number(row.figures.registeredMembers || 0),0):null,baptisms:clerk.length?clerk.reduce((sum,row)=>sum+Number(row.figures.baptisms || 0),0):null,receipts:treasury.length?treasury.reduce((sum,row)=>sum+Number(row.treasuryFigures.receipts || 0),0):null,balance:treasury.length?treasury.reduce((sum,row)=>sum+Number(row.treasuryFigures.balance || 0),0):null,clerkCoverage:`${clerk.length}/${rows.length}`,treasuryCoverage:`${treasury.length}/${rows.length}`}
 }
